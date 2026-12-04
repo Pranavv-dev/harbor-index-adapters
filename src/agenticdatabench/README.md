@@ -113,8 +113,10 @@ TODO: parity has not been run yet. The plan below is proposed on the adapter PR 
 - **Original side:** upstream's own harness and grader from the [fork's `harbor-adapter` branch](https://github.com/Pranavv-dev/AgenticDataBench/tree/harbor-adapter): upstream at `e81dda8` with the three grader fixes and three harness fixes described below. Its runner starts Claude Code exactly as Harbor 0.27.0's `claude-code` agent does: in this adapter's task image (same base image digest, system and Python packages) with Claude Code 2.1.311 installed by Harbor's own install commands, as root, with the prompt piped on stdin, logs and `CLAUDE_CONFIG_DIR` under `/logs/agent`, and the same environment variables. Credentials come from the environment, as on Harbor. Upstream ran `claude -p` as a non-root user, installed everything unpinned and hard-codes DashScope's endpoint. `testbed/harbor_parity/test_identical_launch.py` on the fork checks the launch against Harbor's own `ClaudeCode` class. On one task run against a stand-in model API (no model calls), both sides sent identical requests: every header and body field, including the system prompt and tools, apart from per-run ids.
 - **Harbor side:** `claude-code@2.1.311` with `claude-haiku-4-5` on the parity subset.
 - **The same on both sides:** upstream's prompt with the plotting block for chart tasks (the fork's prompt equals `instruction.md` byte for byte for all 229 tasks), the Claude Code launch and requests above, the 3600 s agent timeout, and upstream's grader with the same pinned packages.
-- **Kept from upstream's harness on the original side:** no CPU or memory limits, and the work dir is a host folder mounted into the container, so file timestamps and Python's unsorted directory listing order differ from Harbor's. Shell `ls` output is the same.
-- **Subset:** 50 of the 229 tasks (`--split parity`), spread over the domains in proportion to their size with at least one each, drawn with seed 0 before any run. It covers all 14 domains and every check type: 37 of the 177 CSV checks, 7 of 40 chart, 8 of 39 JSON, 4 of 14 model, 3 of 9 text and 1 of 3 SQLite.
+- **CPU and memory:** the fork's runner starts each container with the limits Harbor gives that task (2 CPUs; 4, 8 or 16 GB, from `harbor_parity/task_resources.json`, which equals the generated `task.toml` files; checked by `harbor_parity/test_resource_limits.py`). Upstream's runner sets none.
+- **Kept from upstream's harness on the original side:** the work dir is a host folder mounted into the container, so file timestamps and Python's unsorted directory listing order differ from Harbor's. Shell `ls` output is the same.
+- **Subset:** 50 of the 229 tasks (`--split parity`), spread over the domains in proportion to their size with at least one each, drawn with seed 0 before any run. It covers all 14 domains and every check type. By the tasks that have each kind of check: 37 of the 177 with a CSV check, 7 of 40 with a chart, 8 of 39 JSON, 4 of 14 model, 3 of 9 text and 1 of 3 SQLite. The 50 ids are in the fork's `harbor_parity/parity_tasks.txt`.
+- **Order:** a 5-task pilot on both sides (done, to estimate cost), then one full run per side, then the other two per side. Nothing in the adapter, the fork or the grader changes once the full runs start.
 - **Runs and metric:** 3 runs per side. A run's score is the mean task score (0–1) over the 50 tasks; reported as mean ± sample SEM. The sides match if their ranges overlap.
 
 ```bash
@@ -125,13 +127,17 @@ harbor run -p ../../datasets/agenticdatabench-parity -a claude-code -m claude-ha
 # Original side (fork, branch harbor-adapter), from testbed/, with the same
 # ANTHROPIC_API_KEY / ANTHROPIC_BASE_URL in the environment as the Harbor side
 docker build -t claude-code da_agent/images/claude-code
-python run.py --agent claude-code --model claude-haiku-4-5 --suffix parity --example_names <the 50 task ids>
+python run.py --agent claude-code --model claude-haiku-4-5 --suffix parity \
+  --example_names "$(paste -sd, harbor_parity/parity_tasks.txt)" \
+  --resource_limits harbor_parity/task_resources.json
 python evaluate.py --output_dir output/<experiment id>
 ```
 
-| Agent | Model | Metric | Number of Runs | Dataset Size | Original Benchmark Performance | Harbor Adapter Performance |
-|-------|-------|--------|------------------|--------------|--------------------------------|----------------------------|
-| claude-code@2.1.311 | claude-haiku-4-5 | Mean score | 3 | 50 of 229 | TODO | TODO |
+| Agent | Model | Metric | Runs | Dataset Size | Original (mean ± SEM) | Harbor (mean ± SEM) |
+|-------|-------|--------|------|--------------|-----------------------|---------------------|
+| claude-code@2.1.311 | claude-haiku-4-5 | Mean task score (0–1) | 3 | 50 of 229 (21.8%) | TODO | TODO |
+
+Links: [original benchmark](https://github.com/AgenticDataBench/AgenticDataBench), [fork used for the original side](https://github.com/Pranavv-dev/AgenticDataBench/tree/harbor-adapter), [adapter PR](https://github.com/harbor-index/adapters/pull/53). The dataset PR and the parity upload are TODO.
 
 ## Notes & Caveats
 
@@ -140,11 +146,11 @@ python evaluate.py --output_dir output/<experiment id>
 - **real_estate_17.** Its check is `compare_model(..., metric='pearson')`, and the grader has no `pearson` metric, so every answer scores 0, the gold included. Every published run scored 0 on it as well. Adding the metric would not make the task gradeable. The check lines rows up by position, scores only the rows whose state and year happen to match, and doesn't penalise the rest. Two matched rows already give a correlation of 1. In a test with the metric added, 12% of 500 made-up answers that read no data scored 1.0. So it is excluded.
 
 **Grader fixes (3).** These are in `tests/metrics/myjson.py` and `tests/metrics/image.py`, listed in `tests/metrics/SOURCE.md`, and in commit `9ced93d` on the fork's `harbor-adapter` branch, which is used on both sides of parity. TODO: link the upstream issue/PR. Each fix reaches only the two tasks named. Graded against their own gold files, those six tasks now score 1.0, and no other task's score changed. The DA-Code adapter, whose grader this one descends from, fixed the same kind of empty-list bug in its copy (its `ISSUES.md`, item 6).
-
-**Chart data loading.** Upstream's `compare_image` loads the agent's `.npy` plot data with `np.load(..., allow_pickle=True)`, so a crafted file runs code in the grader and can write its own score on all 40 chart tasks. Here (and in commit `f611c43` on the fork, so both sides of parity grade the same way) the file is unpickled with only numpy arrays, dtypes and scalars allowed. That is all `Plotprocess` writes: checked on 19 common chart types made with matplotlib, pandas and seaborn in the task image, and on all 82 gold and reference `.npy` files, which load exactly as before. A file that doesn't load scores the numpy check 0, as a missing one does. `tests/test_grader_npy.py` covers a crafted file.
 1. `compare_json` scored an empty gold list or dict as 0 even against an identical empty output (loan_model_18, loan_model_20: their gold files scored 0.8 and 0.9 against themselves). It now scores 1.
 2. `compare_json` with no thresholds compared no fields and always returned 0 (real_estate_29, ecommerce_35). It now compares every top-level field of the gold JSON with the default rule (1% relative tolerance for numbers, case-insensitive equality for strings).
 3. `compare_image`: upstream's plot helper saves no data for subplots it can't extract numbers from (KDE plots), but still lists them in the figure's `.json`, so those subplots never matched, even gold against gold (ecommerce_21, healthcare_26: 0.833). When the result and gold `.npy` files hold the same subplots, a subplot missing from both is now judged on its figure properties (type, title, axis labels) alone.
+
+**Chart data loading.** Upstream's `compare_image` loads the agent's `.npy` plot data with `np.load(..., allow_pickle=True)`, so a crafted file runs code in the grader and can write its own score on all 40 chart tasks. Here (and in commit `f611c43` on the fork, so both sides of parity grade the same way) the file is unpickled with only numpy arrays, dtypes and scalars allowed. That is all `Plotprocess` writes: checked on 19 common chart types made with matplotlib, pandas and seaborn in the task image, and on all 82 gold and reference `.npy` files, which load exactly as before. A file that doesn't load scores the numpy check 0, as a missing one does. `tests/test_grader_npy.py` covers a crafted file.
 
 **Upstream issues found (fixed on the fork for the original side of parity; the adapter does not depend on them):**
 - Debian 11 packages moved to `archive.debian.org`, so `apt-get` in upstream's agent images fails with 404s and no image builds. The adapter's Dockerfile and the fork point apt at the archive.
@@ -153,10 +159,12 @@ python evaluate.py --output_dir output/<experiment id>
 
 **Differences from upstream's harness.**
 - Upstream's container runs the agent as a non-root user named after the host user, to keep bind-mounted files owned by them. Here the agent runs as root in its own image; nothing is bind-mounted.
-- Upstream sets no CPU or memory limits. Here each task has 2 CPUs and 4, 8 or 16 GB of memory (by the size of the largest input file), and storage sized to the domain data.
+- Upstream sets no CPU or memory limits. Here each task has 2 CPUs and 4, 8 or 16 GB of memory (by the size of the largest input file), and storage sized to the domain data. For parity, the fork's runner applies the same CPU and memory limits.
 - Upstream's Claude Code and Codex runners stop the CLI after 3600 s and grade the files it saved; Harbor's 3600 s agent timeout does the same.
 
 **Agent network access.** The agent has network access (it needs the model API), as in upstream, whose runners start the agent container on Docker's default network. Upstream's gold files are public in its GitHub repository (`testbed/gold/<task id>/`), so an agent that found them could copy a task's answer and score 1.0. The instruction doesn't name the benchmark, and the gold files never enter the agent's container. Harbor can limit the agent to the model API (`network_mode = "allowlist"`); this adapter keeps upstream's open network so that both sides of parity run the same way.
+
+**Model ID.** The guide asks for a dated model ID. Parity will run through the 2077AI API, which served only the alias `claude-haiku-4-5` for the WorkspaceBench and GDP.pdf adapters (the dated `claude-haiku-4-5-20251001` returned `model_not_found`). If it still does, both sides use the alias through the same API on the same days.
 
 **Comparability.** The paper's numbers cover all 344 tasks, private ones included, so they can't be compared directly with scores on these 229 public tasks.
 

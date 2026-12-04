@@ -1,23 +1,25 @@
 [
   {
     "adapter_name": "agenticdatabench",
-    "agent": "<agent>@<version>",
-    "model": "<model>",
+    "agent": "claude-code@2.1.311",
+    "model": "claude-haiku-4-5",
     "date": "YYYY-MM-DD",
-    "adapted_benchmark_size": null,
-    "parity_benchmark_size": null,
-    "number_of_runs": null,
+    "adapted_benchmark_size": 229,
+    "parity_benchmark_size": 50,
+    "number_of_runs": 3,
     "notes": null,
-    "original_parity_repo": null,
-    "adapter_pr": [],
+    "original_parity_repo": "https://github.com/Pranavv-dev/AgenticDataBench/tree/harbor-adapter",
+    "adapter_pr": [
+      "https://github.com/harbor-index/adapters/pull/53"
+    ],
     "dataset_pr": [],
     "parity_pr": [],
     "metrics": [
       {
         "benchmark_name": "AgenticDataBench",
-        "metric": "<metric_name>",
-        "original": "<mean +/- sample_SEM, e.g. 45.2% +/- 1.3%>",
-        "harbor": "<mean +/- sample_SEM, e.g. 44.8% +/- 1.1%>",
+        "metric": "mean task score (0-1)",
+        "original": "<mean ± sample SEM of the run scores, e.g. 0.452 ± 0.0130>",
+        "harbor": "<mean ± sample SEM of the run scores, e.g. 0.448 ± 0.0110>",
         "original_runs": [],
         "harbor_runs": []
       }
