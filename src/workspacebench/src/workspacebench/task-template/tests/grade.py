@@ -14,7 +14,10 @@ Steps, each one upstream's own code (Workspace-Bench @ 3fbd0f1 in /opt/wsb):
    inputs, the outputs and the trace, and scores each rubric.
    environment/judge-copy-view.patch makes its judge view copy inputs and
    outputs instead of symlinking them (Glob does not follow symlinked dirs). Reward is
-   passed / total. If every judge attempt fails, upstream would count all
+   passed / the task's number of rubrics. Upstream's judge at 3fbd0f1 accepts a
+   verdict list that skips or repeats a rubric and divides by its length; here a
+   result without exactly one verdict per rubric is a judge failure (below).
+   If every judge attempt fails, upstream would count all
    rubrics as failed (reward 0). Here that is a verifier error instead: no
    reward is written and the script exits non-zero, so Harbor records the
    trial as errored rather than as a real 0.
@@ -89,6 +92,24 @@ def write_reward(value: float, details: dict) -> None:
     (VERIFIER / "grading.json").write_text(json.dumps(details, ensure_ascii=False, indent=2))
 
 
+def count_passed(result: dict, total: int) -> tuple[int, str | None]:
+    """Passed rubrics in a judge result for a task with `total` rubrics, or an error.
+
+    The result must hold exactly one verdict per rubric (indices 0..total-1);
+    otherwise, or if every judge attempt failed, it is a judge failure.
+    """
+    if total == 0:
+        return 0, "task has no rubrics"
+    rows = result.get("rubrics") or []
+    indices = [r.get("index") for r in rows]
+    if len(indices) != total or sorted(i for i in indices if isinstance(i, int)) != list(range(total)):
+        return 0, f"judge gave verdicts for rubrics {indices}, not one each for 0..{total - 1}"
+    # Upstream fills every rubric with this evidence when no attempt produced a verdict.
+    if all(str(r.get("evidence") or "").startswith("ClaudeCode judge failed") for r in rows):
+        return 0, f"judge failed every attempt: {(result.get('judge') or {}).get('error')}"
+    return sum(1 for r in rows if r.get("passed") is True), None
+
+
 def main() -> int:
     meta_path = TASK / "metadata.json"
     meta = json.loads(meta_path.read_text())
@@ -151,22 +172,17 @@ def main() -> int:
         return 1
     result = json.loads(Path(found[0]).read_text())
     shutil.copy(found[0], VERIFIER / "rubrics_judge.json")
-    s = result.get("summary") or {}
-    total = int(s.get("total") or 0)
-    if total == 0:
-        print("judge result has no rubrics", file=sys.stderr)
+    total = len(meta.get("rubrics") or [])
+    passed, error = count_passed(result, total)
+    if error:
+        print(error, file=sys.stderr)
         return 1
-    # Upstream fills every rubric with this evidence when no attempt produced a verdict.
-    rows = result.get("rubrics") or []
-    if all(str(r.get("evidence") or "").startswith("ClaudeCode judge failed") for r in rows):
-        print(f"judge failed every attempt: {(result.get('judge') or {}).get('error')}", file=sys.stderr)
-        return 1
-    reward = int(s.get("passed") or 0) / total
+    reward = passed / total
     write_reward(reward, {
-        "passed": s.get("passed"), "total": total, "judge_error": (result.get("judge") or {}).get("error"),
+        "passed": passed, "total": total, "judge_error": (result.get("judge") or {}).get("error"),
         "outputs": [m.get("outputPath") for m in manifest], "retrieval": method,
     })
-    print(f"reward {reward:.4f} ({s.get('passed')}/{total})")
+    print(f"reward {reward:.4f} ({passed}/{total})")
     return 0
 
 

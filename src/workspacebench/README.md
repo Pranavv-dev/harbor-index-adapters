@@ -191,6 +191,7 @@ The parity runs used Harbor 0.26.0 (commit `3cb6273`) with prebuilt images, so 5
 
 **Differences from upstream's harness.**
 - If every judge attempt fails, upstream scores the task 0. Here the verifier exits without writing a reward, so Harbor records the trial as errored instead of as a real 0.
+- Upstream's judge at `3fbd0f1` accepts a verdict list that skips or repeats a rubric and scores passed / verdicts returned (upstream issue #32, fixed after the pin by PR #38). Here the reward is passed / the task's rubric count, and a result without exactly one verdict per rubric is a verifier error. Rechecked offline on all 1,651 saved judge results (oracle, both sides of parity, diagnostics): every reward is unchanged except one en-202 oracle trial, which had 24 verdicts for 25 rubrics and scored 1.0; it would now be an error.
 - Upstream's opt-in task patches (9 Chinese Lite tasks, `scripts/apply_task_patches.py`) are not applied, matching upstream's default.
 - Upstream's path-gating permission callback isn't used; Harbor's `claude-code` runs with `bypassPermissions`.
 
