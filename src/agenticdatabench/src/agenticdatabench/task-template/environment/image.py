@@ -9,8 +9,6 @@ The module exposes the ``Plotprocess`` class, which provides tools for:
 - Processing single or multiple subplots via ``plot_process``, which filters out
   colorbar/inset axes, saves extracted data to a ``.npy`` array, and writes figure
   parameters to a ``.json`` file
-
-Reference: https://github.com/yiyihum/da-code/tree/main/da_agent/configs/scripts/image.py
 """
 
 import matplotlib.pyplot as plt

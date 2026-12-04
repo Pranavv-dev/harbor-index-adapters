@@ -24,4 +24,5 @@ Upstream's grader, copied from AgenticDataBench
 
 `../da_utils.py` is `testbed/da_agent/envs/utils.py` at `e81dda8`, unchanged (for
 `timeout`). `../../environment/image.py` is `testbed/da_agent/configs/scripts/image.py`
-at `e81dda8`, unchanged.
+at `e81dda8` without the docstring's reference link to its da-code origin (the agent
+sees this file); the code is unchanged.

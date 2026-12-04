@@ -10,4 +10,4 @@ set -uo pipefail
 
 mkdir -p /logs/verifier
 rm -f /logs/verifier/reward.txt
-/opt/adb-verifier/bin/python /tests/evaluate.py
+/opt/verifier/bin/python /tests/evaluate.py
