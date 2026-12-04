@@ -11,11 +11,46 @@ Reference: https://github.com/yiyihum/da-code/tree/main/da_agent/evaluators/metr
 
 import numpy as np
 from PIL import Image
-import os, logging, json
+import os, logging, json, pickle
 from dataclasses import dataclass
 from typing import Dict, Optional, List, Any
 from fuzzywuzzy import fuzz
-import cv2 
+import cv2
+
+# The result .npy is written by the agent, so np.load(..., allow_pickle=True) would let
+# a crafted file run code in the grader. Plotprocess saves a dict of numpy arrays, which
+# unpickles with only these classes (as do all the gold .npy files).
+_NPY_CLASSES = {
+    ("numpy", "ndarray"),
+    ("numpy", "dtype"),
+    ("numpy._core.multiarray", "_reconstruct"),
+    ("numpy.core.multiarray", "_reconstruct"),
+    ("numpy._core.multiarray", "scalar"),
+    ("numpy.core.multiarray", "scalar"),
+}
+
+
+class _NpyUnpickler(pickle.Unpickler):
+    def find_class(self, module, name):
+        if (module, name) not in _NPY_CLASSES:
+            raise pickle.UnpicklingError(f"{module}.{name} is not allowed in a .npy file")
+        return super().find_class(module, name)
+
+
+def load_untrusted_npy(path: str):
+    """np.load(path, allow_pickle=True), but object arrays may only hold numpy data."""
+    with open(path, "rb") as f:
+        version = np.lib.format.read_magic(f)
+        if version == (1, 0):
+            _, _, dtype = np.lib.format.read_array_header_1_0(f)
+        elif version == (2, 0):
+            _, _, dtype = np.lib.format.read_array_header_2_0(f)
+        else:
+            raise ValueError(f"unsupported .npy version {version}")
+        if dtype.hasobject:
+            return _NpyUnpickler(f, encoding="ASCII").load()
+    return np.load(path, allow_pickle=False)
+
 
 @dataclass
 class ImageTest:
@@ -257,7 +292,10 @@ class ImageTest:
         if not os.path.exists(result_np):
             return {'score': 0.0, 'subplot_matches': {'single': False}, 'errors': ['Result numpy file not found']}
         assert os.path.exists(gold_np), f'the gold file {gold_np} does not exist'
-        results = np.load(result_np, allow_pickle=True).item()
+        try:
+            results = load_untrusted_npy(result_np).item()
+        except Exception as e:
+            return {'score': 0.0, 'subplot_matches': {'single': False}, 'errors': [f'Result numpy file not loaded: {e}']}
         golds = np.load(gold_np, allow_pickle=True).item()
 
         all_errors = []
@@ -416,7 +454,7 @@ class ImageTest:
 def _npy_subplot_keys(npy_path: str) -> Optional[set]:
     """Subplot keys saved in a Plotprocess .npy file; None if it is missing or not a subplot dict."""
     try:
-        data = np.load(npy_path, allow_pickle=True).item()
+        data = load_untrusted_npy(npy_path).item()
     except Exception:
         return None
     if isinstance(data, dict) and all(str(k).startswith("subplot_") for k in data):

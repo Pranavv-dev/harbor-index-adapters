@@ -16,6 +16,12 @@ Upstream's grader, copied from AgenticDataBench
      for (Plotprocess saves none for KDE plots) is judged on its figure properties
      alone (it always failed before). Affects ecommerce_21 and healthcare_26.
 
+  `image.py` has one more change (commit `f611c43` on the same branch): the agent's
+  result `.npy` is loaded with `load_untrusted_npy`, which unpickles only numpy
+  arrays, dtypes and scalars. Upstream's `np.load(..., allow_pickle=True)` would run
+  code from a crafted file in the grader. A file that doesn't load scores the numpy
+  check 0, as a missing one does. Every gold `.npy` loads exactly as before.
+
 `../da_utils.py` is `testbed/da_agent/envs/utils.py` at `e81dda8`, unchanged (for
 `timeout`). `../../environment/image.py` is `testbed/da_agent/configs/scripts/image.py`
 at `e81dda8`, unchanged.
