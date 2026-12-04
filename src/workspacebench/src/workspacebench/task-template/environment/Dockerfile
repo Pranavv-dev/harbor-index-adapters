@@ -66,7 +66,7 @@ COPY collect_outputs.py /opt/wsb/collect_outputs.py
 
 # The persona workspace, unpacked into /app from the pinned Hugging Face zip.
 COPY fetch_workspace.py /opt/wsb/fetch_workspace.py
-RUN python3 /opt/wsb/fetch_workspace.py --language {language} --persona {persona_dir} --dest /app \
+RUN python3 /opt/wsb/fetch_workspace.py --language {language} --persona {persona_dir} --dest /app{skip_args} \
     && mkdir -p /app/model_output
 
 WORKDIR /app

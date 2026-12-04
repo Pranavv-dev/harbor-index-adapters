@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import shlex
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -95,6 +96,14 @@ LITE_IDS = frozenset(
 EXCLUDED_TASKS: dict[str, str] = {
     name: f"{e['reason']} (best honest answer: {e['honest_score']})"
     for name, e in json.loads((Path(__file__).parent / "excluded_tasks.json").read_text(encoding="utf-8")).items()
+}
+
+# Workspace files that would hand the agent its answer, left out of that task's
+# image (paths inside the persona folder of the pinned zip). Task 388's t1/data
+# holds the script that builds the graded deck; upstream ships it by mistake.
+LEAKED_FILES: dict[str, list[str]] = {
+    "en-388": ["Desktop/project/t1/data/generate_pptx.py"],
+    "cn-388": ["桌面/project/t1/data/generate_pptx.py"],
 }
 
 # Parity pool: the 100 Workspace-Bench-Lite tasks in English, with the 10 Lite tasks in
@@ -247,6 +256,7 @@ class WorkspaceBenchAdapter:
             task_dir / "environment" / "Dockerfile",
             language=task.language,
             persona_dir=task.persona_dir,
+            skip_args="".join(f" --skip {shlex.quote(p)}" for p in LEAKED_FILES.get(task.name, [])),
         )
         self._render(
             task_dir / "task.toml",

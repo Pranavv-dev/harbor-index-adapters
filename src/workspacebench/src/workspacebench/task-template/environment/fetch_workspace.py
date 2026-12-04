@@ -160,6 +160,35 @@ def plan_chunks(entries: list[Entry], limit: int = CHUNK_BYTES) -> list[list[Ent
     return chunks
 
 
+def select_entries(infos, ends, prefix: str, dest: str, skip: set[str]) -> tuple[list[Entry], set[str]]:
+    """The zip members under `prefix`, each with where to write it (None: write nothing).
+
+    Paths in `skip` (relative to `prefix`) are read past but not written; every one
+    must be in the zip. Creates the directories the files go in.
+    """
+    skipped: set[str] = set()
+    entries = []
+    for i, end in zip(infos, ends):
+        if not i.filename.startswith(prefix):
+            continue
+        rel = i.filename[len(prefix):]
+        out = os.path.realpath(os.path.join(dest, rel)) if rel else None
+        if rel in skip:
+            skipped.add(rel)
+            out = None  # read past it, write nothing
+        if out is not None and not out.startswith(dest + os.sep):
+            raise SystemExit(f"unsafe path in zip: {i.filename}")
+        if out is not None and i.is_dir():
+            os.makedirs(out, exist_ok=True)
+            out = None
+        elif out is not None:
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+        entries.append(Entry(i, end, out))
+    if skip - skipped:
+        raise SystemExit(f"--skip paths not in {prefix}: {sorted(skip - skipped)}")
+    return entries, skipped
+
+
 def snapshot(work_dir: str) -> dict:
     """Same walk as upstream agent_runner._snapshot_work_dir_files."""
     out = {}
@@ -187,6 +216,8 @@ def main() -> None:
     p.add_argument("--persona", required=True, help="Folder inside the zip, e.g. Research_Workdir")
     p.add_argument("--dest", required=True)
     p.add_argument("--workers", type=int, default=4, help="parallel range requests")
+    p.add_argument("--skip", action="append", default=[], metavar="PATH",
+                   help="file inside the persona folder not to unpack (repeatable)")
     a = p.parse_args()
 
     url = f"https://huggingface.co/datasets/{REPO}/resolve/{REVISION}/filesys_{a.language}.zip"
@@ -197,20 +228,7 @@ def main() -> None:
         dir_start = z.start_dir
     ends = [i.header_offset for i in infos[1:]] + [dir_start]
 
-    entries = []
-    for i, end in zip(infos, ends):
-        if not i.filename.startswith(prefix):
-            continue
-        rel = i.filename[len(prefix):]
-        out = os.path.realpath(os.path.join(dest, rel)) if rel else None
-        if out is not None and not out.startswith(dest + os.sep):
-            raise SystemExit(f"unsafe path in zip: {i.filename}")
-        if out is not None and i.is_dir():
-            os.makedirs(out, exist_ok=True)
-            out = None
-        elif out is not None:
-            os.makedirs(os.path.dirname(out), exist_ok=True)
-        entries.append(Entry(i, end, out))
+    entries, skipped = select_entries(infos, ends, prefix, dest, set(a.skip))
     if not entries:
         raise SystemExit(f"{prefix} not found in {url}")
 
@@ -224,7 +242,8 @@ def main() -> None:
     if total != expected:
         raise SystemExit(f"size mismatch: wrote {total} bytes, zip lists {expected}")
     print(f"{a.persona} ({a.language}): {len(files)} files, {total / 1e9:.2f} GB "
-          f"in {len(chunks)} requests, {time.time() - started:.0f}s")
+          f"in {len(chunks)} requests, {time.time() - started:.0f}s"
+          + (f"; skipped {sorted(skipped)}" if skipped else ""))
 
     os.makedirs(os.path.dirname(SNAPSHOT), exist_ok=True)
     with open(SNAPSHOT, "w") as f:

@@ -201,6 +201,50 @@ def test_chunked_fetch_unpacks_identical_files_and_resumes(tmp_path, monkeypatch
     assert len(fw.plan_chunks(entries, limit=1)) == len(entries)  # one run per entry when the limit is tiny
 
 
+def test_skip_reads_past_a_file_and_writes_the_rest(tmp_path):
+    """--skip leaves one file out of the workspace (and so out of the snapshot)."""
+    import zipfile
+
+    fw = _fetch_module()
+    src = {"P/": None, "P/a.txt": b"keep " * 100, "P/t1/data/generate.py": b"print('answer')" * 50,
+           "P/t1/data/in.csv": b"x,y\n" * 100}
+    zpath = tmp_path / "w.zip"
+    with zipfile.ZipFile(zpath, "w") as z:
+        for i, (name, data) in enumerate(src.items()):
+            if data is None:
+                z.writestr(zipfile.ZipInfo(name), b"")
+            else:
+                z.writestr(name, data, compress_type=zipfile.ZIP_DEFLATED if i % 2 else zipfile.ZIP_STORED)
+    blob = zpath.read_bytes()
+    with zipfile.ZipFile(zpath) as z:
+        infos = sorted(z.infolist(), key=lambda i: i.header_offset)
+        ends = [i.header_offset for i in infos[1:]] + [z.start_dir]
+    dest = tmp_path / "dest"
+    dest.mkdir()
+
+    entries, skipped = fw.select_entries(infos, ends, "P/", str(dest.resolve()), {"t1/data/generate.py"})
+    assert skipped == {"t1/data/generate.py"}
+    total = sum(fw.unpack_chunk(lambda s, e: iter([blob[s:e]]), c) for c in fw.plan_chunks(entries))
+
+    assert total == len(src["P/a.txt"]) + len(src["P/t1/data/in.csv"])
+    assert (dest / "a.txt").read_bytes() == src["P/a.txt"]
+    assert (dest / "t1/data/in.csv").read_bytes() == src["P/t1/data/in.csv"]
+    assert not (dest / "t1/data/generate.py").exists()
+    assert set(fw.snapshot(str(dest))) == {"a.txt", "t1/data/in.csv"}
+    with pytest.raises(SystemExit):
+        fw.select_entries(infos, ends, "P/", str(dest.resolve()), {"t1/data/missing.py"})
+
+
+def test_leaked_files_are_skipped_only_in_their_tasks(repo, tmp_path):
+    out = tmp_path / "out"
+    ad.WorkspaceBenchAdapter(out, tasks_root=repo, task_ids=["en-388", "cn-388", "en-033"]).run()
+    en, cn, other = ((out / n / "environment" / "Dockerfile").read_text() for n in ("en-388", "cn-388", "en-033"))
+    assert "--dest /app --skip Desktop/project/t1/data/generate_pptx.py \\\n" in en
+    assert "--dest /app --skip '桌面/project/t1/data/generate_pptx.py' \\\n" in cn
+    assert "--dest /app \\\n" in other and "--skip" not in other
+    assert "{skip_args}" not in en + cn + other
+
+
 def test_excluded_tasks_have_reasons():
     assert len(ad.EXCLUDED_TASKS) == 53
     assert all(n[:3] in ("en-", "cn-") and len(r) > 30 for n, r in ad.EXCLUDED_TASKS.items())

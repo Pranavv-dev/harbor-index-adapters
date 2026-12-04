@@ -186,7 +186,7 @@ The parity runs used Harbor 0.26.0 (commit `3cb6273`) with prebuilt images, so 5
 - The judge view symlinks its inputs, so Claude Code's Glob can't see them, and correct outputs silently score 0. The adapter ships a copy-instead-of-symlink fix.
 - Unfilled template placeholders (`__ PH_n __`) in the rubrics of 20 English tasks; in 8 of them the instruction never gives the name.
 - Task 290's xlsx inputs are saved HTTP 403 pages, and en-333 ships the wrong input files.
-- Task 388's workspace contains a script that builds its expected deck, and an agent can find and run it.
+- Task 388's workspace contains the script that builds its expected deck (`t1/data/generate_pptx.py`), so an agent could find and run it. The adapter leaves that one file out of the en-388 and cn-388 images (`LEAKED_FILES` in `adapter.py`, `--skip` in `fetch_workspace.py`); every other task's workspace is unchanged. The task stays, since an answer built from its inputs can still pass.
 - In five Lite tasks (44, 95, 266, 328, 388), the Lite copy's data folder holds files outside the task's input list, which upstream's judge shows as inputs. This adapter uses the full dataset, so it doesn't have them.
 
 **Differences from upstream's harness.**
