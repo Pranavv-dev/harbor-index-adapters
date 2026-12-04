@@ -8,8 +8,8 @@ default 120 s evaluation timeout. Upstream's trajectory bookkeeping is left out:
 it does not affect the score.
 
 Runs in its own container (task.toml: environment_mode = "separate"). Reads the
-agent's files from /workspace, where Harbor puts the artifacts it copied out of
-the agent's container (upstream reads them from the mounted work dir by base
+agent's files from /workspace, where the artifacts copied out of the agent's
+container are placed (upstream reads them from the mounted work dir by base
 name), and the gold files from /tests/gold. Writes the score to
 /logs/verifier/reward.txt and the per-check details to /logs/verifier/details.json.
 """

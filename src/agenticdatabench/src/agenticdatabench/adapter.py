@@ -153,7 +153,6 @@ class AgenticDataBenchAdapter:
         source_dir: Path | None = None,
         include_excluded: bool = False,
         split: str = "full",
-        **kwargs,
     ):
         if split not in SPLITS:
             raise ValueError(f"Unknown split {split!r}; expected one of {SPLITS}")

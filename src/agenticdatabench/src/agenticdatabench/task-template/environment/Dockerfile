@@ -1,7 +1,7 @@
 # AgenticDataBench task image. Follows upstream's agent image
 # (testbed/da_agent/images/claude-code/Dockerfile @ e81dda8): Python 3.10 on
 # Debian bullseye, the same system and Python packages, work dir /workspace.
-# Left out: Node.js and the Claude Code CLI (Harbor installs each agent itself)
+# Left out: Node.js and the Claude Code CLI (each agent is installed at run time)
 # and the non-root host-user account (only needed for upstream's bind mount).
 FROM python:3.10-bullseye@sha256:65c6bdcca22db1a3468a0262ae05f38a0a718f51e9818cd09c12094aaae28a33
 

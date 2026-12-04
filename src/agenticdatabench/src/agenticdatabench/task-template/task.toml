@@ -1,7 +1,7 @@
 schema_version = "1.0"
 # The files the verifier grades: each output the task asks for, plus the plot
 # data (.json, .npy) that Plotprocess writes next to each graded chart. After
-# the agent finishes, Harbor copies them into a fresh container for grading.
+# the agent finishes, they are copied into a fresh container for grading.
 artifacts = [{artifacts}]
 
 [task]
