@@ -28,7 +28,11 @@ def image():
     try:
         spec = importlib.util.spec_from_file_location("adb_image_metric", IMAGE_PY)
         mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        before, sys.dont_write_bytecode = sys.dont_write_bytecode, True  # no __pycache__ in the template
+        try:
+            spec.loader.exec_module(mod)
+        finally:
+            sys.dont_write_bytecode = before
         yield mod
     finally:
         for k, v in saved.items():
