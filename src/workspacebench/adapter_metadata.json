@@ -14,7 +14,7 @@
           "codex@0.130.0",
           "openclaw@2026.11.6",
           "deepseek-harness-sdk@0.1.0rc7",
-          "deepagents"
+          "deepagents@0.5.2"
         ],
         "adaptable": true,
         "notes": "388 English and 388 Chinese tasks (HF Workspace-Bench @ 3491f9e). Agent versions as pinned in upstream's evaluation/docker/Dockerfile and package files; deepagents runs from the repo's own deepagents/ copy."

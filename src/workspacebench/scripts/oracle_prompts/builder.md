@@ -1,5 +1,7 @@
 # Oracle builder brief (Workspace-Bench → Harbor)
 
+> Kept as the builders used it. Paths are relative to the build workspace, where `oracle/oracle_tools.py` was this repo's `scripts/oracle_tools.py`. The `.doc` checks use macOS's `textutil`.
+
 Goal: for each assigned task, write `oracle/work/<name>/build.py`. Running it produces reference output files that pass **every** rubric when graded by upstream's LLM judge (a Claude Code agent that opens the files with python-docx / openpyxl / python-pptx / pdf tools, reads them, and checks each rubric).
 
 Root: the folder that holds `oracle/` (see `scripts/oracle_tools.py` for the layout).

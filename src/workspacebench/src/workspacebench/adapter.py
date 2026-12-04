@@ -158,7 +158,6 @@ class WorkspaceBenchAdapter:
         task_ids: list[str] | None = None,
         oracle_dir: Path | None = None,
         tasks_root: Path | None = None,
-        **kwargs,
     ):
         self.output_dir = Path(output_dir)
         self.languages = languages or ["en", "cn"]
@@ -173,12 +172,18 @@ class WorkspaceBenchAdapter:
         """Local folder holding <id>/metadata.json and <id>/data/ for one language."""
         if self.tasks_root is not None:
             return self.tasks_root / TASK_DIRS[language]
-        root = snapshot_download(
-            repo_id=TASKS_REPO,
-            repo_type="dataset",
-            revision=TASKS_REVISION,
-            allow_patterns=[f"{TASK_DIRS[language]}/**"],
-        )
+        try:
+            root = snapshot_download(
+                repo_id=TASKS_REPO,
+                repo_type="dataset",
+                revision=TASKS_REVISION,
+                allow_patterns=[f"{TASK_DIRS[language]}/**"],
+            )
+        except Exception as e:
+            raise RuntimeError(
+                f"Could not download the task data ({TASKS_REPO} @ {TASKS_REVISION}) from Hugging Face: {e}. "
+                "Check network access, or pass a local copy with --tasks-root."
+            ) from e
         return Path(root) / TASK_DIRS[language]
 
     def load_tasks(self) -> list[WorkspaceTask]:
@@ -209,6 +214,14 @@ class WorkspaceBenchAdapter:
         if self.split == "parity":
             # Parity runs on English Lite only.
             out = [t for t in out if t.language == "en"]
+        if self.task_ids is not None:
+            known = {t.name for t in tasks}
+            for name in sorted(set(self.task_ids) - {t.name for t in out}):
+                why = "excluded (excluded_tasks.json)" if name in EXCLUDED_TASKS else (
+                    "not in the parity split or languages chosen" if name in known else "no such task")
+                logger.warning("Skipping --task-ids %s: %s", name, why)
+        if not out:
+            logger.warning("No tasks selected (split=%s, languages=%s, task_ids=%s)", self.split, self.languages, self.task_ids)
         if self.limit is not None:
             out = out[: self.limit]
         return out

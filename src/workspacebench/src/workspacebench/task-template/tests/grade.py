@@ -19,7 +19,7 @@ Steps, each one upstream's own code (Workspace-Bench @ 3fbd0f1 in /opt/wsb):
    result without exactly one verdict per rubric is a judge failure (below).
    If every judge attempt fails, upstream would count all
    rubrics as failed (reward 0). Here that is a verifier error instead: no
-   reward is written and the script exits non-zero, so Harbor records the
+   reward is written and the script exits non-zero, so the run records the
    trial as errored rather than as a real 0.
 """
 
@@ -49,14 +49,6 @@ def stream_events(text: str):
             yield json.loads(line)
         except ValueError:
             continue
-
-
-def final_text(text: str) -> str:
-    result = ""
-    for e in stream_events(text):
-        if e.get("type") == "result":
-            result = e.get("result") or ""
-    return result
 
 
 def to_trace(text: str, prompt: str) -> list[dict]:
