@@ -99,11 +99,24 @@ EXCLUDED_TASKS: dict[str, str] = {
 }
 
 # Workspace files that would hand the agent its answer, left out of that task's
-# image (paths inside the persona folder of the pinned zip). Task 388's t1/data
-# holds the script that builds the graded deck; upstream ships it by mistake.
+# image (paths inside the persona folder of the pinned zip). Upstream ships them
+# by mistake:
+# - Task 388's t1/data holds the script that builds the graded deck.
+# - cn-039's target folder already holds a draft of both deliverables, under the
+#   exact names the task asks for, with numbers that match its rubric; en-133 and
+#   cn-133 already hold a post_summary.xlsx. The output collector grades any
+#   workspace file with an expected output's name, so an agent that did nothing
+#   would be graded on these drafts. Each instruction asks for the files to be
+#   created, not updated.
 LEAKED_FILES: dict[str, list[str]] = {
     "en-388": ["Desktop/project/t1/data/generate_pptx.py"],
     "cn-388": ["桌面/project/t1/data/generate_pptx.py"],
+    "cn-039": [
+        "桌面/运营管理/抖音/生成运营营销/抖音数据统一汇总表_最终版.xlsx",
+        "桌面/运营管理/抖音/生成运营营销/抖音数据统一汇总分析报告.docx",
+    ],
+    "en-133": ["Operations_Data/social-media/post_summary.xlsx"],
+    "cn-133": ["运营数据/social-media/post_summary.xlsx"],
 }
 
 # Parity pool: the 100 Workspace-Bench-Lite tasks in English, with the 10 Lite tasks in

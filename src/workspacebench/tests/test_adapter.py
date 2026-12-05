@@ -245,6 +245,14 @@ def test_leaked_files_are_skipped_only_in_their_tasks(repo, tmp_path):
     assert "{skip_args}" not in en + cn + other
 
 
+def test_leaked_file_paths_are_relative_to_the_persona_folder():
+    assert set(ad.LEAKED_FILES) == {"en-388", "cn-388", "cn-039", "en-133", "cn-133"}
+    for name, paths in ad.LEAKED_FILES.items():
+        assert name not in ad.EXCLUDED_TASKS
+        for path in paths:
+            assert path and not path.startswith("/") and "_Workdir" not in path and ".." not in path.split("/")
+
+
 def test_excluded_tasks_have_reasons():
     assert len(ad.EXCLUDED_TASKS) == 53
     assert all(n[:3] in ("en-", "cn-") and len(r) > 30 for n, r in ad.EXCLUDED_TASKS.items())
