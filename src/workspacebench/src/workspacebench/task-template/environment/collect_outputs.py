@@ -1,4 +1,4 @@
-"""Collect the agent's outputs inside the agent container (a Harbor collect hook).
+"""Collect the agent's outputs inside the agent container (a collect hook).
 
 Runs after the agent phase and before artifact collection, so it still sees the
 agent's /app. It is upstream's own collector (agent_runner @ 3fbd0f1, in

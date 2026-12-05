@@ -47,10 +47,10 @@ RUN git init -q /opt/wsb \
 
 # Upstream's office skill pack, split per tool exactly as upstream's image does
 # (evaluation/docker/Dockerfile @ 3fbd0f1, the two loops after COPY skills/office):
-# - Claude Code gets docx, pdf, pptx, xlsx: the agent via ~/.claude/skills (Harbor's
+# - Claude Code gets docx, pdf, pptx, xlsx: the agent via ~/.claude/skills (the harness's
 #   claude-code agent copies it into its config dir) and the judge via its own
 #   config dir.
-# - Codex gets docx, pdfs, slides, spreadsheets in ~/.agents/skills, where Harbor's
+# - Codex gets docx, pdfs, slides, spreadsheets in ~/.agents/skills, where the harness's
 #   codex agent registers skills.
 RUN mkdir -p /root/.claude/skills /opt/wsb/judge-claude/skills /root/.agents/skills \
     && for s in docx pdf pptx xlsx; do \

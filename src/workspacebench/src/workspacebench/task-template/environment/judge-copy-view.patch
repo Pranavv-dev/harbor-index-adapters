@@ -9,7 +9,7 @@
 -        return
 -    except Exception:
 -        pass
-+    # Harbor adapter: always copy. Claude Code's Glob does not follow symlinked
++    # Adapter: always copy. Claude Code's Glob does not follow symlinked
 +    # directories, so a judge that lists files with Glob saw no inputs/outputs
 +    # and failed every rubric with no error.
      if os.path.isdir(src):

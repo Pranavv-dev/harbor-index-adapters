@@ -8,7 +8,7 @@ index 6de407e..81e34df 100644
    const env = { ...process.env };
 -  if (customProvider) {
 +  if (customProvider && customProvider.apiKey === '__SUBSCRIPTION__') {
-+    // Harbor adapter: optional Claude subscription auth (CLAUDE_CODE_OAUTH_TOKEN); never set an API key.
++    // Adapter: optional Claude subscription auth (CLAUDE_CODE_OAUTH_TOKEN); never set an API key.
 +    delete env.ANTHROPIC_AUTH_TOKEN; delete env.ANTHROPIC_API_KEY; delete env.ANTHROPIC_BASE_URL;
 +    env.ANTHROPIC_MODEL = customProvider.modelName;
 +  } else if (customProvider) {
@@ -24,7 +24,7 @@ index 6dc0d7e..d3319a7 100644
      if runtime_claude_config:
          env["WORKSPACE_BENCH_CLAUDE_CONFIG_DIR"] = runtime_claude_config
 -    if isinstance(provider_type, str) and provider_type.strip().lower() == "anthropic":
-+    if api_key == "__SUBSCRIPTION__":  # Harbor adapter: optional subscription auth, no API key
++    if api_key == "__SUBSCRIPTION__":  # Adapter: optional subscription auth, no API key
 +        for k in ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"):
 +            env.pop(k, None)
 +        if isinstance(model, str) and model.strip():
