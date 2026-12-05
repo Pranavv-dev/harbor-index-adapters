@@ -32,7 +32,7 @@
         "parity_matching_agents": [],
         "parity_unmatching_agents": null,
         "parity_costs": "$95",
-        "notes": "17 of the 246 public tasks are excluded (excluded_tasks.json): 16 whose only check reads metrics the agent reports about itself, and real_estate_17, whose 'pearson' metric the grader does not implement. Three grader bugs are fixed and the agent's chart .npy is loaded without running code (tests/metrics/SOURCE.md). Parity pending; parity_costs is the estimate from a 5-task pilot ($63 for 300 trials, with a 1.5x margin)."
+        "notes": "17 of the 246 public tasks are excluded (excluded_tasks.json): 16 whose only check reads metrics the agent reports about itself, and real_estate_17, whose 'pearson' metric the grader does not implement. Four grader bugs are fixed (a failed or NaN compare_model metric used to score 1.0) and the agent's chart .npy is loaded without running code (tests/metrics/SOURCE.md). Parity pending; parity_costs is the estimate from a 5-task pilot ($63 for 300 trials, with a 1.5x margin)."
       }
     ]
   }

@@ -5,7 +5,7 @@
 AgenticDataBench tests data agents on real-world data-science work. Each task puts the agent in a folder of real data files (CSV, JSON, shapefiles and others) with a business question that takes several steps of loading, cleaning, joining, statistics, modelling or plotting. The agent saves output files, and the grader compares them with gold files.
 
 - **Source:** 246 public tasks (`testbed/tasks/dev.jsonl`) in 15 domains: agriculture, ecommerce, energy, entertainment, financial, healthcare, loan_model, loan_risk, marketing, real_estate, social_network, sports, strategy, tourism and transportation. Upstream also holds 98 private tasks, which are not available.
-- **This adapter:** 229 tasks. 17 are excluded: 16 whose grader only reads metrics the agent reports about itself, and one whose metric the grader doesn't implement (see [Notes & Caveats](#notes--caveats)).
+- **This adapter:** 229 tasks in 14 domains. 17 are excluded: 16 whose grader only reads metrics the agent reports about itself, and one whose metric the grader doesn't implement (see [Notes & Caveats](#notes--caveats)). All 9 public marketing tasks are among the 16, so marketing has no tasks here.
 - **Outputs graded:** 190 tasks write CSV files, 40 PNG charts, 39 JSON, 9 text files and 3 SQLite databases (a task can write several kinds). There are 316 checks across the 229 tasks, 1 to 5 per task.
 - **Sources:** tasks, gold files and grader from GitHub `AgenticDataBench/AgenticDataBench` at `e81dda8`; input data from Hugging Face `shawnzzzh/AgenticDataBench` at `3b0ac3f`. Both are Apache-2.0.
 - **Prompt changes for agents:** none. The instruction is upstream's own prompt for its Claude Code and Codex runners, with the work folder at `/workspace`, as upstream uses.
@@ -65,7 +65,9 @@ src/agenticdatabench/
 │   ├── excluded_tasks.json       # The 17 excluded tasks and why
 │   └── task-template/
 └── tests/
-    └── test_adapter.py           # Generation tests (no network)
+    ├── test_adapter.py           # Generation tests (no network)
+    ├── test_grader_npy.py        # The grader refuses code in an agent-written .npy
+    └── test_grader_model.py      # compare_model scores a failed or NaN metric 0 (needs the verifier's packages)
 ```
 
 ## Run Evaluation / Harness
@@ -104,7 +106,7 @@ Available flags:
 - `--include-excluded`: also generate the 17 excluded tasks (for checking the exclusions)
 - `--split parity`: only the 50-task parity subset (see Parity)
 
-Generation needs network access to GitHub (the repo at the pinned commit) and to the Hugging Face API (the file list of the pinned revision). The generated tasks take about 480 MB, mostly gold files. The images share about 4.6 GB of base layers (Python, system and data-science packages, the verifier venv) and add the task's domain data: under 0.6 GB for 10 of the 15 domains, 1.0 GB for entertainment, 1.3 GB for transportation, 3.1 GB for ecommerce, and up to 1.8 GB for a single loan_risk task. All 229 tasks together use 19.5 GB of input data.
+Generation needs network access to GitHub (the repo at the pinned commit) and to the Hugging Face API (the file list of the pinned revision). The generated tasks take about 480 MB, mostly gold files. The images share about 4.6 GB of base layers (Python, system and data-science packages, the verifier venv) and add the task's domain data: under 0.6 GB for 10 of the 14 domains, 1.0 GB for entertainment, 1.3 GB for transportation, 3.1 GB for ecommerce, and up to 1.8 GB for a single loan_risk task. All 229 tasks together use 19.5 GB of input data.
 
 ## Comparison with Original Benchmark (Parity)
 
@@ -145,10 +147,14 @@ Links: [original benchmark](https://github.com/AgenticDataBench/AgenticDataBench
 - **16 self-reported-metric tasks** (loan_model_2, 3, 5, 8, 9, 13, 14; marketing_2, 3, 4, 5, 6, 9, 12, 13, 14). Their only check is `compare_json_normalized` with range thresholds such as `"test_auc": [0.5, 1.0]`. It reads only the agent's `output.json`, with no gold labels or predictions, and maps each reported number onto [0, 1]. A fabricated `output.json` that trains nothing scores 1.0 on all 16; in Harbor, a solve.sh that only writes `{"best_test_auc": 1.0}` got reward 1.0 on loan_model_13. Honest answers can't reach 1.0 either: upstream's own answers score 0.29–0.63 on the loan_model tasks, and the marketing tasks' gold files are empty. These tasks can't be reliably verified, so they are excluded, as Harbor's adapter guide says to do.
 - **real_estate_17.** Its check is `compare_model(..., metric='pearson')`, and the grader has no `pearson` metric, so every answer scores 0, the gold included. Every published run scored 0 on it as well. Adding the metric would not make the task gradeable. The check lines rows up by position, scores only the rows whose state and year happen to match, and doesn't penalise the rest. Two matched rows already give a correlation of 1. In a test with the metric added, 12% of 500 made-up answers that read no data scored 1.0. So it is excluded.
 
-**Grader fixes (3).** These are in `tests/metrics/myjson.py` and `tests/metrics/image.py`, listed in `tests/metrics/SOURCE.md`, and in commit `9ced93d` on the fork's `harbor-adapter` branch, which is used on both sides of parity. TODO: link the upstream issue/PR. Each fix reaches only the two tasks named. Graded against their own gold files, those six tasks now score 1.0, and no other task's score changed. The DA-Code adapter, whose grader this one descends from, fixed the same kind of empty-list bug in its copy (its `ISSUES.md`, item 6).
+**Grader fixes (3 + 1).** The first three are in `tests/metrics/myjson.py` and `tests/metrics/image.py`, listed in `tests/metrics/SOURCE.md`, and in commit `9ced93d` on the fork's `harbor-adapter` branch, which is used on both sides of parity. TODO: link the upstream issue/PR. Each fix reaches only the two tasks named. Graded against their own gold files, those six tasks now score 1.0, and no other task's score changed. The DA-Code adapter, whose grader this one descends from, fixed the same kind of empty-list bug in its copy (its `ISSUES.md`, item 6).
 1. `compare_json` scored an empty gold list or dict as 0 even against an identical empty output (loan_model_18, loan_model_20: their gold files scored 0.8 and 0.9 against themselves). It now scores 1.
 2. `compare_json` with no thresholds compared no fields and always returned 0 (real_estate_29, ecommerce_35). It now compares every top-level field of the gold JSON with the default rule (1% relative tolerance for numbers, case-insensitive equality for strings).
 3. `compare_image`: upstream's plot helper saves no data for subplots it can't extract numbers from (KDE plots), but still lists them in the figure's `.json`, so those subplots never matched, even gold against gold (ecommerce_21, healthcare_26: 0.833). When the result and gold `.npy` files hold the same subplots, a subplot missing from both is now judged on its figure properties (type, title, axis labels) alone.
+
+4. `compare_model` (`tests/metrics/ml.py`; fork commit `ca67df9`). Upstream's metric functions return 0.0 when they fail, and 0.0 is the best value of a lower-is-better metric (MAE, MSE, KS), so a crash or a NaN value scored the check 1.0. The 5 checks that score several columns crashed on every input (the flattened values had no `.to_numpy()`), so they gave 1.0 to any answer. Now multi-column values are flattened into a Series, cells empty on both sides are skipped, and a failed or NaN/infinite metric scores 0. On the 14 `compare_model` checks (in 14 tasks), gold against gold still scores 1.0 on all of them, while empty cells, text, or values shifted by 1000 went from 1.0 on 12 checks to 0 on all (agriculture_25's own MSE bound of 10,000,000 still gives the +1000 shift 0.9, as before). 9 tasks have only this check, so before the fix a junk `output.csv` got them reward 1.0. `tests/test_grader_model.py` covers it.
+
+**CSV checks that ignore row order accept padded output.** With `ignore_order=True`, upstream's `compare_csv` matches each gold column against values anywhere in the output and allows extra rows. So a file holding a dense grid of numbers under the expected name passes some checks without reading any data: a single column from −1000 to 1000 in steps of 0.01 plus a 1%-spaced log grid (207,711 rows) scored 1.0 on 25 of the 210 CSV checks and gave 12 tasks reward 1.0 (6 of them in the parity subset). This is how upstream grades, and capping the rows would change scores for honest answers that include extra rows, so the check is left as upstream has it. An agent would have to set out to game the check, and a reviewer can spot such a file in the trial's artifacts.
 
 **Chart data loading.** Upstream's `compare_image` loads the agent's `.npy` plot data with `np.load(..., allow_pickle=True)`, so a crafted file runs code in the grader and can write its own score on all 40 chart tasks. Here (and in commit `f611c43` on the fork, so both sides of parity grade the same way) the file is unpickled with only numpy arrays, dtypes and scalars allowed. That is all `Plotprocess` writes: checked on 19 common chart types made with matplotlib, pandas and seaborn in the task image, and on all 82 gold and reference `.npy` files, which load exactly as before. With one pixel of each chart changed, so grading falls through to the plot data, the reference outputs of all 40 chart tasks score 1.0 with both the old and the new loading. A file that doesn't load scores the numpy check 0, as a missing one does. `tests/test_grader_npy.py` covers a crafted file.
 
@@ -171,7 +177,7 @@ Links: [original benchmark](https://github.com/AgenticDataBench/AgenticDataBench
 ## Installation / Prerequisites
 
 - Docker, installed and running, with room for the images: about 4.6 GB of shared base layers plus each domain's data (19.5 GB for all 229 tasks).
-- Harbor 0.22.0 or later. The tasks grade in a separate container (`[verifier] environment_mode = "separate"` with the top-level `artifacts` list in `task.toml`), which Harbor supports in 0.22.0 and later (all 229 task files checked to parse in 0.22.0 and 0.27.0). Tested with Harbor 0.27.0.
+- Harbor 0.25.0 or later; tested with 0.27.0. The tasks grade in a separate container (`[verifier] environment_mode = "separate"` with the top-level `artifacts` list in `task.toml`), built from `environment/` because `tests/` has no Dockerfile. Harbor 0.22.0 and 0.23.0 build the separate verifier from `tests/` only, so every trial would fail there; 0.24.0 falls back to `environment/`, and 0.25.0 also drops symlinks that point outside an artifact when copying it into the verifier.
 - Python 3.12+ and `uv`. Install the adapter's dependencies with:
   ```bash
   cd src/agenticdatabench

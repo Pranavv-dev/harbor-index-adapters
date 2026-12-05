@@ -3,7 +3,7 @@
 Upstream's grader, copied from AgenticDataBench
 (https://github.com/AgenticDataBench/AgenticDataBench, Apache-2.0, see LICENSE).
 
-- `__init__.py`, `table.py`, `text.py`, `ml.py`, `script/`: unchanged from
+- `__init__.py`, `table.py`, `text.py`, `script/`: unchanged from
   `testbed/da_agent/evaluators/metrics/` at commit `e81dda8`.
 - `myjson.py`, `image.py`: **modified**. They are the files from `e81dda8` with three
   grader fixes (commit `9ced93d` on the adapter's fork branch `harbor-adapter`):
@@ -21,6 +21,12 @@ Upstream's grader, copied from AgenticDataBench
   arrays, dtypes and scalars. Upstream's `np.load(..., allow_pickle=True)` would run
   code from a crafted file in the grader. A file that doesn't load scores the numpy
   check 0, as a missing one does. Every gold `.npy` loads exactly as before.
+- `ml.py`: **modified** (commit `ca67df9` on the same branch). `compare_model` flattens
+  multi-column values into a `pd.Series` (a bare ndarray has no `.to_numpy()`, so every
+  multi-column check failed), skips cells empty on both sides, and scores a metric that
+  fails, or returns NaN or infinity, as 0. Upstream's metric functions return 0.0 on
+  failure, which is a perfect value for lower-is-better metrics, so those cases scored
+  1.0. Gold against gold still scores 1.0 on all 14 `compare_model` checks.
 
 `../da_utils.py` is `testbed/da_agent/envs/utils.py` at `e81dda8`, unchanged (for
 `timeout`). `../../environment/image.py` is `testbed/da_agent/configs/scripts/image.py`
