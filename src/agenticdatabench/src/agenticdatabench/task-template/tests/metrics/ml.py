@@ -316,17 +316,38 @@ def compare_model(
             try:
                 # Flatten multi-column data into single series for pred and label
                 if len(result_data.columns) > 1:
-                    # Flatten all columns into single array
-                    pred = result_data.values.flatten()
-                    label = gold_data.values.flatten()
+                    # Flatten all columns into one Series. (A bare ndarray has no
+                    # .to_numpy(), so the metric failed on every multi-column check.)
+                    pred = pd.Series(result_data.values.flatten())
+                    label = pd.Series(gold_data.values.flatten())
                 else:
                     # Single column
                     pred = result_data.iloc[:, 0]
                     label = gold_data.iloc[:, 0]
 
+                # Cells empty on both sides agree; drop them so gold files with
+                # empty cells can be scored at all.
+                if len(pred) == len(label):
+                    both_missing = pd.isna(pred).to_numpy() & pd.isna(label).to_numpy()
+                    if both_missing.any():
+                        pred = pred.iloc[~both_missing]
+                        label = label.iloc[~both_missing]
+
                 score, output = metric_func(pred, label)
                 if len(output['errors']) > 0:
                     errors.extend(output['errors'])
+                # A metric that fails returns (0.0, errors). For lower-is-better
+                # metrics 0.0 is a perfect value, so a failure used to score 1.0;
+                # it scores 0 instead. So does a NaN or infinite value.
+                if (len(output['errors']) > 0 and score == 0.0) or not np.isfinite(float(score)):
+                    errors.append(f"Metric '{metric}' could not be computed (value {score!r}), so this check scores 0.")
+                    return {
+                        'score': 0.0,
+                        'errors': errors,
+                        'meaning': meaning,
+                        'output_data': None,
+                        'gold_data': None
+                    }
             except ValueError as e:
                 logging.warning(f"Failed to calculate metric {metric}: {e}")
                 errors.append(f"Value error when calculating metric '{metric}': {str(e)}. This may be due to invalid data types, NaN values, or incompatible values between result and gold data.")
