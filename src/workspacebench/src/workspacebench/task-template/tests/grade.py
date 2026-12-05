@@ -84,6 +84,9 @@ def write_reward(value: float, details: dict) -> None:
     (VERIFIER / "grading.json").write_text(json.dumps(details, ensure_ascii=False, indent=2))
 
 
+SHAPE_ERROR = "judge gave verdicts for rubrics"
+
+
 def count_passed(result: dict, total: int) -> tuple[int, str | None]:
     """Passed rubrics in a judge result for a task with `total` rubrics, or an error.
 
@@ -94,8 +97,9 @@ def count_passed(result: dict, total: int) -> tuple[int, str | None]:
         return 0, "task has no rubrics"
     rows = result.get("rubrics") or []
     indices = [r.get("index") for r in rows]
-    if len(indices) != total or sorted(i for i in indices if isinstance(i, int)) != list(range(total)):
-        return 0, f"judge gave verdicts for rubrics {indices}, not one each for 0..{total - 1}"
+    ints = [i for i in indices if isinstance(i, int) and not isinstance(i, bool)]
+    if len(indices) != total or sorted(ints) != list(range(total)):
+        return 0, f"{SHAPE_ERROR} {indices}, not one each for 0..{total - 1}"
     # Upstream fills every rubric with this evidence when no attempt produced a verdict.
     if all(str(r.get("evidence") or "").startswith("ClaudeCode judge failed") for r in rows):
         return 0, f"judge failed every attempt: {(result.get('judge') or {}).get('error')}"
@@ -149,23 +153,34 @@ def main() -> int:
     )
     env = dict(os.environ, WORKSPACE_BENCH_CLAUDE_CONFIG_DIR="/opt/wsb/judge-claude")
     retries = os.environ.get("JUDGE_MAX_RETRIES", "3")
-    proc = subprocess.run(
-        [sys.executable, "-u", str(EVAL / "src" / "agent_as_a_judge.py"), "--task-dir", str(CASE),
-         "--eval-yaml", str(CASE / "judge.yaml"), "--max-retries", retries, "--overwrite"],
-        env=env, capture_output=True, text=True,
-    )
-    VERIFIER.mkdir(parents=True, exist_ok=True)
-    (VERIFIER / "judge_stdout.txt").write_text(proc.stdout[-200000:])
-    (VERIFIER / "judge_stderr.txt").write_text(proc.stderr[-200000:])
-
-    found = glob.glob(str(CASE / "rubrics_judge--*.json"))
-    if not found:
-        print("judge wrote no result", file=sys.stderr)
-        return 1
-    result = json.loads(Path(found[0]).read_text())
-    shutil.copy(found[0], VERIFIER / "rubrics_judge.json")
     total = len(meta.get("rubrics") or [])
-    passed, error = count_passed(result, total)
+    VERIFIER.mkdir(parents=True, exist_ok=True)
+    # A reply that doesn't give exactly one verdict per rubric is judged again
+    # (as upstream's later fix, PR #38, does), up to JUDGE_SHAPE_ATTEMPTS times in
+    # all; if every reply is malformed, the trial is a verifier error.
+    attempts = max(1, int(os.environ.get("JUDGE_SHAPE_ATTEMPTS", "3")))
+    for attempt in range(1, attempts + 1):
+        for stale in glob.glob(str(CASE / "rubrics_judge--*.json")):
+            os.remove(stale)
+        proc = subprocess.run(
+            [sys.executable, "-u", str(EVAL / "src" / "agent_as_a_judge.py"), "--task-dir", str(CASE),
+             "--eval-yaml", str(CASE / "judge.yaml"), "--max-retries", retries, "--overwrite"],
+            env=env, capture_output=True, text=True,
+        )
+        suffix = "" if attempt == 1 else f".{attempt}"
+        (VERIFIER / f"judge_stdout{suffix}.txt").write_text(proc.stdout[-200000:])
+        (VERIFIER / f"judge_stderr{suffix}.txt").write_text(proc.stderr[-200000:])
+
+        found = glob.glob(str(CASE / "rubrics_judge--*.json"))
+        if not found:
+            print("judge wrote no result", file=sys.stderr)
+            return 1
+        result = json.loads(Path(found[0]).read_text())
+        shutil.copy(found[0], VERIFIER / "rubrics_judge.json")
+        passed, error = count_passed(result, total)
+        if error is None or not error.startswith(SHAPE_ERROR):
+            break
+        print(f"judge attempt {attempt} of {attempts}: {error}", file=sys.stderr)
     if error:
         print(error, file=sys.stderr)
         return 1
