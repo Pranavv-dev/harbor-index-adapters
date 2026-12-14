@@ -100,13 +100,19 @@ class _Cells:
 
 
 def _numbers_close(a: np.ndarray, b: np.ndarray, tol: float, is_relative: bool) -> np.ndarray:
-    """Vectorised counterpart of the scalar tolerance check used by the legacy comparison."""
+    """Vectorised counterpart of the scalar tolerance check used by the legacy comparison.
+
+    The tolerance applies to finite numbers only. With an infinity on either side,
+    |a - b| and the bound are both inf, and inf <= inf would accept any number, so an
+    infinity matches only the same infinity (a == b).
+    """
     with np.errstate(invalid='ignore', divide='ignore', over='ignore'):
+        finite = np.isfinite(a) & np.isfinite(b)
         if is_relative:
             a_zero, b_zero = np.abs(a) < 1e-12, np.abs(b) < 1e-12
-            within = np.abs(a - b) <= tol * np.maximum(np.abs(a), np.abs(b))
+            within = finite & (np.abs(a - b) <= tol * np.maximum(np.abs(a), np.abs(b)))
             return (a_zero & b_zero) | (~a_zero & ~b_zero & within) | (a == b)
-        within = np.abs(a - b) <= np.maximum(1e-9 * np.maximum(np.abs(a), np.abs(b)), tol)
+        within = finite & (np.abs(a - b) <= np.maximum(1e-9 * np.maximum(np.abs(a), np.abs(b)), tol))
         return within | (a == b)
 
 
