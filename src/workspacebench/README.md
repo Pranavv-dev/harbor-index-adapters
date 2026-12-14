@@ -32,7 +32,7 @@ Workspace-Bench 1.0 is a benchmark from OpenDataBox ([paper](https://arxiv.org/a
 ```
 workspacebench/
 ├── en-100/
-│   ├── task.toml                 # 2 CPUs, 8 GB RAM, 12 GB storage; 2000 s agent / 3900 s verifier timeouts
+│   ├── task.toml                 # 2 CPUs, 8 GB RAM, 12 GB storage; 2000 s agent / 5700 s verifier timeouts
 │   ├── instruction.md            # Upstream's prompt for this task, work folder /app
 │   ├── environment/
 │   │   ├── Dockerfile            # Image with the persona's workspace unpacked into /app
