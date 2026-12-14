@@ -117,3 +117,40 @@ def test_a_judge_that_failed_every_attempt_is_not_rerun(tmp_path, monkeypatch):
     failed = {"rubrics": [{"index": i, "passed": False, "evidence": "ClaudeCode judge failed: timeout"} for i in range(3)]}
     code, calls, _ = _run_main(tmp_path, monkeypatch, [failed])
     assert code == 1 and len(calls) == 1
+
+
+def _stream(*events):
+    return "\n".join(json.dumps(e) for e in events) + "\n"
+
+
+_CALL = {"type": "assistant", "message": {"content": [
+    {"type": "text", "text": "Listing files."},
+    {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls"}},
+    {"type": "tool_use", "id": "t2", "name": "Read", "input": {"file_path": "/app/a.txt"}},
+]}}
+_RESULTS = {"type": "user", "message": {"content": [
+    {"type": "tool_result", "tool_use_id": "t1", "content": "a.txt\nb.txt"},
+    {"type": "tool_result", "tool_use_id": "t2", "content": [{"type": "text", "text": "hello"}], "is_error": True},
+]}}
+
+
+def test_trace_keeps_tool_output_raw_as_upstreams_runner_does():
+    # baselines/ClaudeCode.js stores block.content as is (a string or a list of blocks).
+    events = _grade().to_trace(_stream(_CALL, _RESULTS), "the prompt")
+    assert events[0] == {"type": "text", "role": "user", "content": "the prompt", "timestamp": None}
+    assert events[1]["content"] == "Listing files."
+    bash, read = events[2], events[3]
+    assert (bash["tool"], bash["input"], bash["output"], bash["isError"]) == ("Bash", {"command": "ls"}, "a.txt\nb.txt", False)
+    assert (read["tool"], read["output"], read["isError"]) == ("Read", [{"type": "text", "text": "hello"}], True)
+
+
+def test_judge_snapshot_sees_no_tool_output_as_upstream():
+    # agent_as_a_judge.py _build_trace_snapshot: "output": item.get("output") if isinstance(..., dict) else {}
+    events = _grade().to_trace(_stream(_CALL, _RESULTS), "p")
+    seen = [e["output"] if isinstance(e["output"], dict) else {} for e in events if e["type"] == "tool"]
+    assert seen == [{}, {}]
+
+
+def test_a_tool_call_without_a_result_has_an_empty_output():
+    events = _grade().to_trace(_stream(_CALL), "p")
+    assert [e["output"] for e in events if e["type"] == "tool"] == [{}, {}]

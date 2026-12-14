@@ -8,8 +8,10 @@ Steps, each one upstream's own code (Workspace-Bench @ 3fbd0f1 in /opt/wsb):
    They arrive here as the /logs/wsb_collected artifact; this verifier runs in
    a separate container, so the agent never touches the judge.
 2. Trace: Claude Code's stream-json log (collected as claude-code.txt) is
-   converted to upstream's executionTrace shape. Other agents get no trace,
-   which upstream's judge accepts.
+   converted to upstream's executionTrace shape, with tool outputs stored as
+   upstream's Claude Code runner stores them, so the judge sees what
+   upstream's judge sees: the commands, not their output. Other agents get
+   no trace, which upstream's judge accepts.
 3. Judge: agent_as_a_judge.py, a Claude Code session that reads the task
    inputs, the outputs and the trace, and scores each rubric.
    environment/judge-copy-view.patch makes its judge view copy inputs and
@@ -54,7 +56,15 @@ def stream_events(text: str):
 
 
 def to_trace(text: str, prompt: str) -> list[dict]:
-    """Claude Code stream-json -> upstream executionTrace (the fields the judge's snapshot reads)."""
+    """Claude Code stream-json -> upstream executionTrace (the fields the judge's snapshot reads).
+
+    A tool call's output is stored the way upstream's Claude Code runner stores
+    it (baselines/ClaudeCode.js, applyToolResultMessage): the tool_result
+    block's raw content, a string or a list of content blocks. Upstream's judge
+    snapshot (agent_as_a_judge.py, _build_trace_snapshot) keeps an output only
+    if it is a dict, so this judge, like upstream's, sees each tool call's
+    input but not its output.
+    """
     events = [{"type": "text", "role": "user", "content": prompt, "timestamp": None}]
     pending = {}
     for e in stream_events(text):
@@ -73,10 +83,9 @@ def to_trace(text: str, prompt: str) -> list[dict]:
         elif e.get("type") == "user":
             for b in (e.get("message") or {}).get("content") or []:
                 if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("tool_use_id") in pending:
-                    c = b.get("content")
-                    if isinstance(c, list):
-                        c = "\n".join(x.get("text", "") for x in c if isinstance(x, dict))
-                    pending[b["tool_use_id"]]["output"] = {"content": str(c)[:4000], "is_error": bool(b.get("is_error"))}
+                    ev = pending[b["tool_use_id"]]
+                    ev["output"] = b.get("content")
+                    ev["isError"] = b.get("is_error") is True
     return events
 
 
