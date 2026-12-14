@@ -154,3 +154,53 @@ def test_judge_snapshot_sees_no_tool_output_as_upstream():
 def test_a_tool_call_without_a_result_has_an_empty_output():
     events = _grade().to_trace(_stream(_CALL), "p")
     assert [e["output"] for e in events if e["type"] == "tool"] == [{}, {}]
+
+
+# A stand-in for upstream's agent_as_a_judge.py: evaluate_task writes a passing
+# verdict into the case dir it is given, and the command line below is
+# upstream's (3fbd0f1), shortened: any subfolder with a metadata.json is a case.
+_STUB_JUDGE = '''
+import argparse, json, os
+
+def evaluate_task(task_dir, *, eval_yaml_path, overwrite=False, max_retries=6, max_str_len=2000,
+                  max_trace_items=30, max_output_files=10):
+    meta = json.load(open(os.path.join(task_dir, "metadata.json")))
+    n = len(meta.get("rubrics") or [])
+    rows = [{"index": i, "passed": True, "evidence": "ok"} for i in range(n)]
+    with open(os.path.join(task_dir, "rubrics_judge--stub.json"), "w") as f:
+        json.dump({"rubrics": rows, "summary": {"total": n, "passed": n},
+                   "called_with": [os.path.abspath(task_dir), eval_yaml_path, overwrite, max_retries]}, f)
+    return {"success": True}
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--task-dir", required=True)
+    p.add_argument("--eval-yaml", required=True)
+    p.add_argument("--overwrite", action="store_true")
+    p.add_argument("--max-retries", type=int, default=6)
+    args = p.parse_args()
+    task_dirs = [os.path.join(args.task_dir, e) for e in os.listdir(args.task_dir)
+                 if os.path.isfile(os.path.join(args.task_dir, e, "metadata.json"))]
+    for td in task_dirs or [args.task_dir]:
+        evaluate_task(td, eval_yaml_path=args.eval_yaml, overwrite=args.overwrite, max_retries=args.max_retries)
+'''
+
+
+def test_an_output_named_metadata_json_is_graded_not_mistaken_for_a_case(tmp_path, monkeypatch):
+    # Runs the real judge subprocess against the stand-in, so the call contract is exercised.
+    g = _grade()
+    task, collected, ev = tmp_path / "task", tmp_path / "collected", tmp_path / "eval" / "src"
+    for d in (task, collected / "output", ev):
+        d.mkdir(parents=True)
+    (ev / "agent_as_a_judge.py").write_text(_STUB_JUDGE)
+    (task / "metadata.json").write_text('{"id": 1, "rubrics": ["a", "b", "c"]}')
+    (collected / "collect.json").write_text('{"outputs": [{"outputPath": "metadata.json"}], "retrievalMethod": "test"}')
+    (collected / "output" / "metadata.json").write_text('{"note": "an output the agent wrote"}')
+    for name, value in (("TASK", task), ("COLLECTED", collected), ("VERIFIER", tmp_path / "verifier"),
+                        ("CASE", tmp_path / "case"), ("EVAL", tmp_path / "eval")):
+        monkeypatch.setattr(g, name, value)
+    monkeypatch.delenv("JUDGE_MAX_RETRIES", raising=False)
+    assert g.main() == 0
+    assert (tmp_path / "verifier" / "reward.txt").read_text().strip() == "1.0"
+    called = json.loads((tmp_path / "verifier" / "rubrics_judge.json").read_text())["called_with"]
+    assert called == [str(tmp_path / "case"), str(tmp_path / "case" / "judge.yaml"), True, 3]

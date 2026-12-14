@@ -13,7 +13,8 @@ Steps, each one upstream's own code (Workspace-Bench @ 3fbd0f1 in /opt/wsb):
    upstream's judge sees: the commands, not their output. Other agents get
    no trace, which upstream's judge accepts.
 3. Judge: agent_as_a_judge.py, a Claude Code session that reads the task
-   inputs, the outputs and the trace, and scores each rubric.
+   inputs, the outputs and the trace, and scores each rubric. Its
+   evaluate_task is called on the one case (JUDGE_RUNNER below).
    environment/judge-copy-view.patch makes its judge view copy inputs and
    outputs instead of symlinking them (Glob does not follow symlinked dirs). Reward is
    passed / the task's number of rubrics. Upstream's judge at 3fbd0f1 accepts a
@@ -94,6 +95,16 @@ def write_reward(value: float, details: dict) -> None:
     (VERIFIER / "reward.txt").write_text(f"{value}\n")
     (VERIFIER / "grading.json").write_text(json.dumps(details, ensure_ascii=False, indent=2))
 
+
+# Upstream's judge on exactly this case: agent_as_a_judge.evaluate_task with
+# the arguments its command line passes (--overwrite, --max-retries, the rest
+# left at their defaults). The command line itself is not used because it
+# treats any subfolder holding a metadata.json as a case of its own, so an
+# output the agent named metadata.json would send the judge to output/.
+JUDGE_RUNNER = (
+    "import sys; sys.path.insert(0, sys.argv[1]); import agent_as_a_judge; "
+    "agent_as_a_judge.evaluate_task(sys.argv[2], eval_yaml_path=sys.argv[3], overwrite=True, max_retries=int(sys.argv[4]))"
+)
 
 SHAPE_ERROR = "judge gave verdicts for rubrics"
 EXIT_ERROR = "judge exited with code"
@@ -177,8 +188,7 @@ def main() -> int:
         for stale in glob.glob(str(CASE / "rubrics_judge--*.json")):
             os.remove(stale)
         proc = subprocess.run(
-            [sys.executable, "-u", str(EVAL / "src" / "agent_as_a_judge.py"), "--task-dir", str(CASE),
-             "--eval-yaml", str(CASE / "judge.yaml"), "--max-retries", retries, "--overwrite"],
+            [sys.executable, "-u", "-c", JUDGE_RUNNER, str(EVAL / "src"), str(CASE), str(CASE / "judge.yaml"), retries],
             env=env, capture_output=True, text=True,
         )
         suffix = "" if attempt == 1 else f".{attempt}"
