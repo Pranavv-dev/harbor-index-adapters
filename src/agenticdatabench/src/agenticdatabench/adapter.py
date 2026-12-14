@@ -11,6 +11,7 @@ built, so the generated task folders stay small.
 
 from __future__ import annotations
 
+import ast
 import json
 import logging
 import random
@@ -94,6 +95,18 @@ def as_list(value) -> list:
     return value if isinstance(value, list) else [value]
 
 
+def check_files(func: str) -> tuple[str, str | list[str], str | list[str] | None]:
+    """(function, output_file_name, gold_file_name) of an eval_func string."""
+    call = ast.parse(func.strip(), mode="eval").body
+    kwargs = {k.arg: k.value for k in call.keywords}
+
+    def arg(pos: int, name: str):
+        node = call.args[pos] if len(call.args) > pos else kwargs.get(name)
+        return None if node is None else ast.literal_eval(node)
+
+    return call.func.id, arg(0, "output_file_name"), arg(1, "gold_file_name")
+
+
 @dataclass
 class DataFile:
     repo_path: str
@@ -121,10 +134,6 @@ class AdbTask:
         return as_list(self.config["output_file_name"])
 
     @property
-    def golds(self) -> list[str]:
-        return as_list(self.config["gold_file_name"])
-
-    @property
     def image_outputs(self) -> list[str]:
         """Charts graded by compare_image: upstream's image_post_process files.
 
@@ -141,6 +150,29 @@ class AdbTask:
             if m:
                 names.append(m.group(1))
         return names
+
+    @property
+    def references(self) -> dict[str, str]:
+        """Output name -> the gold file the oracle writes under that name.
+
+        Each check names the output it grades and the gold file it compares it
+        with. A list of gold files holds accepted variants of the answer, and
+        the first is upstream's reference answer. A task can list more gold
+        files than outputs: the other variants, or the candidates that
+        compare_csv's `alternatives` reads. They stay in tests/gold. A check
+        with no gold file, or compare_predictions (its gold file holds the
+        labels, not an answer), gives its output no reference answer.
+        """
+        refs: dict[str, str] = {}
+        for func in as_list(self.config["eval_func"]):
+            name, output, gold = check_files(func)
+            if name == "compare_predictions" or gold is None:
+                continue
+            gold = as_list(gold)[0]
+            for o in as_list(output):
+                if refs.setdefault(o, gold) != gold:
+                    raise ValueError(f"{self.id}: checks compare {o} with both {refs[o]} and {gold}")
+        return refs
 
 
 class AgenticDataBenchAdapter:
@@ -348,19 +380,25 @@ class AgenticDataBenchAdapter:
         (tests / "task_config.json").write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n")
         shutil.copytree(gold_src, tests / "gold")
 
-        # Oracle: the gold files under the output names (paired by position, as
-        # upstream lists them), plus the plot data next to each graded chart.
-        if len(task.outputs) != len(task.golds):
-            raise ValueError(f"{task.id}: {len(task.outputs)} outputs but {len(task.golds)} gold files")
+        # Oracle: under each output name, the gold file its check compares it
+        # with, plus the plot data next to each graded chart.
+        refs = task.references
+        unlisted = [o for o in refs if o not in task.outputs]
+        if unlisted:
+            raise ValueError(f"{task.id}: checks grade {unlisted}, which output_file_name does not list")
+        missing = [o for o in task.outputs if o not in refs]
+        if missing:
+            if task.id not in EXCLUDED_TASKS:
+                raise ValueError(f"{task.id}: no check compares {missing} with a gold answer, so the oracle has none")
+            logger.warning("%s: no reference answer for %s; the oracle leaves it out (excluded task)", task.id, missing)
         out = task_dir / "solution" / "output"
         out.mkdir(parents=True)
-        pairs = dict(zip(task.outputs, task.golds))
-        for o, g in pairs.items():
+        for o, g in refs.items():
             if Path(o).suffix != Path(g).suffix:
                 raise ValueError(f"{task.id}: output {o} and gold {g} have different types")
             shutil.copy2(gold_src / Path(g).name, out / Path(o).name)
         for img in images:
-            g = Path(pairs[img])
+            g = Path(refs[img])
             for ext in (".json", ".npy"):
                 src = gold_src / (g.stem + ext)
                 if not src.exists():

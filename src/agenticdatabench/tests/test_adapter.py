@@ -31,6 +31,31 @@ PLAIN = {
 }
 
 
+# Gold variants: more gold files than outputs, and a check that takes a list.
+VARIANTS = {
+    "id": "financial_276",
+    "question": "Save the growth table to output.json and output.csv.",
+    "domain": "financial",
+    "output_file_name": ["output.json", "output.csv"],
+    "gold_file_name": ["result.json", "result_alt.json", "result.csv", "result_candidates.csv"],
+    "eval_func": [
+        "compare_json(output_file_name='output.json', gold_file_name=['result.json', 'result_alt.json'])",
+        "compare_csv(output_file_name='output.csv', gold_file_name='result.csv', key_columns=['k'],"
+        " alternatives={'file': 'result_candidates.csv', 'group_by': ['k']})",
+    ],
+}
+# Graded only on predictions against labels: no reference answer to copy.
+PREDICTIONS = {
+    "id": "loan_model_90",
+    "question": "Save test-set scores to predictions.csv.",
+    "domain": "loan_model",
+    "output_file_name": ["predictions.csv"],
+    "gold_file_name": ["labels.csv"],
+    "eval_func": "compare_predictions(output_file_name='predictions.csv', gold_file_name='labels.csv',"
+    " key_columns=['id'], score_column='score', metric='auc')",
+}
+
+
 def _filler(i: int) -> dict:
     return {
         "id": f"tourism_{i:03d}",
@@ -42,10 +67,9 @@ def _filler(i: int) -> dict:
     }
 
 
-@pytest.fixture
-def source(tmp_path):
-    root = tmp_path / "AgenticDataBench"
-    tasks = [CHART, PLAIN] + [_filler(i) for i in range(244)]
+def make_source(root: Path, extra: list[dict]) -> Path:
+    tasks = [CHART, PLAIN] + extra
+    tasks += [_filler(i) for i in range(246 - len(tasks))]
     (root / "testbed" / "tasks").mkdir(parents=True)
     (root / "testbed" / "tasks" / "dev.jsonl").write_text("".join(json.dumps(t) + "\n" for t in tasks))
     for t in tasks:
@@ -60,6 +84,11 @@ def source(tmp_path):
 
 
 @pytest.fixture
+def source(tmp_path):
+    return make_source(tmp_path / "AgenticDataBench", [])
+
+
+@pytest.fixture
 def data(monkeypatch):
     files = {
         "agriculture": [ad.DataFile("datasets/agriculture/a b.csv", "a b.csv", 300 * 2**20, "sha256", "ab")],
@@ -67,6 +96,8 @@ def data(monkeypatch):
             ad.DataFile("datasets/loan_risk/loan_risk_5/input.csv", "input.csv", 2 * 2**30, "sha256", "cd")
         ],
         "tourism": [ad.DataFile("datasets/tourism/t.csv", "t.csv", 10, "gitsha1", "ef")],
+        "financial": [ad.DataFile("datasets/financial/f.csv", "f.csv", 10, "gitsha1", "f0")],
+        "loan_model": [ad.DataFile("datasets/loan_model/l.csv", "l.csv", 10, "gitsha1", "f1")],
     }
     monkeypatch.setattr(ad.AgenticDataBenchAdapter, "_data_files", staticmethod(lambda: files))
     return files
@@ -172,6 +203,49 @@ def test_overwrite_and_skip(source, data, tmp_path):
     assert marker.exists()
     ad.AgenticDataBenchAdapter(out, source_dir=source, task_ids=["loan_risk_5"], overwrite=True).run()
     assert not marker.exists()
+
+
+def test_oracle_writes_the_gold_each_check_names(tmp_path, data):
+    # Positional pairing would give output.csv the second JSON variant.
+    source = make_source(tmp_path / "AgenticDataBench", [VARIANTS])
+    out = tmp_path / "out"
+    ad.AgenticDataBenchAdapter(out, source_dir=source, task_ids=["financial_276"]).run()
+    t = out / "financial_276"
+    sol = t / "solution" / "output"
+    assert sorted(p.name for p in sol.iterdir()) == ["output.csv", "output.json"]
+    assert (sol / "output.json").read_text() == "gold result.json"
+    assert (sol / "output.csv").read_text() == "gold result.csv"
+    # Every gold file, the variants and candidates included, reaches the grader.
+    assert sorted(p.name for p in (t / "tests" / "gold").iterdir()) == sorted(VARIANTS["gold_file_name"])
+    toml = tomllib.loads((t / "task.toml").read_text())
+    assert toml["artifacts"] == ["/workspace/output.json", "/workspace/output.csv"]
+
+
+def test_references_follow_the_checks():
+    assert ad.AdbTask(VARIANTS).references == {"output.json": "result.json", "output.csv": "result.csv"}
+    assert ad.AdbTask(CHART).references == {"output.png": "result.png", "output.csv": "result.csv"}
+    assert ad.AdbTask(PREDICTIONS).references == {}
+    no_gold = dict(PLAIN, eval_func="compare_json_normalized(output_file_name='output.csv', thresholds={})")
+    assert ad.AdbTask(no_gold).references == {}
+    clash = dict(PLAIN, eval_func=["compare_csv('output.csv', 'result.csv')", "compare_csv('output.csv', 'b.csv')"])
+    with pytest.raises(ValueError, match="both"):
+        ad.AdbTask(clash).references
+
+
+def test_kept_task_without_a_reference_answer_is_refused(tmp_path, data):
+    source = make_source(tmp_path / "AgenticDataBench", [PREDICTIONS])
+    with pytest.raises(ValueError, match="no check compares"):
+        ad.AgenticDataBenchAdapter(tmp_path / "out", source_dir=source, task_ids=["loan_model_90"]).run()
+
+
+def test_excluded_task_without_a_reference_answer_is_generated(tmp_path, data, monkeypatch):
+    monkeypatch.setitem(ad.EXCLUDED_TASKS, "loan_model_90", "test")
+    source = make_source(tmp_path / "AgenticDataBench", [PREDICTIONS])
+    out = tmp_path / "out"
+    ad.AgenticDataBenchAdapter(out, source_dir=source, task_ids=["loan_model_90"], include_excluded=True).run()
+    t = out / "loan_model_90"
+    assert not any((t / "solution" / "output").iterdir())
+    assert sorted(p.name for p in (t / "tests" / "gold").iterdir()) == ["labels.csv"]
 
 
 # The 229 kept task ids at the pinned commit, by domain.
