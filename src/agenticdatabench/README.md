@@ -102,10 +102,10 @@ uv run agenticdatabench --output-dir ../../datasets/agenticdatabench
 
 Available flags:
 - `--output-dir`: directory to write generated tasks
-- `--task-ids`: only these tasks (upstream ids, e.g. `agriculture_14`)
+- `--task-ids`: only these tasks (upstream ids, e.g. `agriculture_14`). An id that would not be generated (unknown, excluded, or outside `--split parity`) is an error.
 - `--limit`: only the first N tasks
 - `--overwrite`: overwrite existing tasks
-- `--source-dir`: a local checkout of the AgenticDataBench GitHub repo at the pinned commit, instead of fetching it
+- `--source-dir`: a local checkout of the AgenticDataBench GitHub repo at the pinned commit, instead of fetching it. Generation stops if its `HEAD` is not `078b4f4` or its `testbed/tasks` or `testbed/gold` has local changes.
 - `--include-excluded`: also generate the 15 excluded tasks (for checking the exclusions). Outputs that are graded only against labels or self-reported numbers have no gold answer, so their oracle leaves those files out.
 - `--split parity`: only the 50-task parity subset (see Parity)
 

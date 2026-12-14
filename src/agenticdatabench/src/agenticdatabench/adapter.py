@@ -200,6 +200,7 @@ class AgenticDataBenchAdapter:
     def _source(self) -> Path:
         """Local checkout of the AgenticDataBench GitHub repo at SOURCE_COMMIT."""
         if self.source_dir is not None:
+            self.check_source_commit(self.source_dir)
             return self.source_dir
         self._tmp = tempfile.TemporaryDirectory(prefix="agenticdatabench-")
         repo = Path(self._tmp.name) / "AgenticDataBench"
@@ -211,6 +212,27 @@ class AgenticDataBenchAdapter:
         ):
             subprocess.run(cmd, check=True)
         return repo
+
+    @staticmethod
+    def check_source_commit(source: Path) -> None:
+        """A --source-dir must be a git checkout of SOURCE_COMMIT whose tasks and gold
+        files are as committed: tasks generated from another commit would carry that
+        commit's gold files under this adapter's pin."""
+
+        def git(*args: str) -> subprocess.CompletedProcess:
+            return subprocess.run(["git", "-C", str(source), *args], capture_output=True, text=True)
+
+        head = git("rev-parse", "HEAD")
+        if head.returncode != 0:
+            raise RuntimeError(f"--source-dir {source} is not a git checkout; it must be AgenticDataBench at {SOURCE_COMMIT}")
+        if head.stdout.strip() != SOURCE_COMMIT:
+            raise RuntimeError(
+                f"--source-dir {source} is at {head.stdout.strip()}, not the pinned {SOURCE_COMMIT}"
+                f" (git -C {source} checkout {SOURCE_COMMIT})"
+            )
+        changed = git("status", "--porcelain", "--", "testbed/tasks", "testbed/gold").stdout.strip()
+        if changed:
+            raise RuntimeError(f"--source-dir {source} has local changes under testbed/tasks or testbed/gold:\n{changed}")
 
     @staticmethod
     def _data_files() -> dict[str, list[DataFile]]:
@@ -272,6 +294,17 @@ class AgenticDataBenchAdapter:
         parity = None
         if self.split == "parity":
             parity = self.parity_ids([t.id for t in tasks if t.id not in EXCLUDED_TASKS])
+        if self.task_ids is not None:
+            # A requested task that would not be generated is an error, not 0 tasks.
+            unknown = sorted(self.task_ids - {t.id for t in tasks})
+            if unknown:
+                raise ValueError(f"--task-ids: no such task at {SOURCE_COMMIT[:7]}: {unknown}")
+            excluded = sorted(self.task_ids & EXCLUDED_TASKS.keys())
+            if excluded and not self.include_excluded:
+                raise ValueError(f"--task-ids: excluded (see excluded_tasks.json; --include-excluded generates them): {excluded}")
+            outside = sorted(self.task_ids - parity) if parity is not None else []
+            if outside:
+                raise ValueError(f"--task-ids: not in the parity split: {outside}")
         out = []
         for t in tasks:
             if t.id in EXCLUDED_TASKS and not self.include_excluded:

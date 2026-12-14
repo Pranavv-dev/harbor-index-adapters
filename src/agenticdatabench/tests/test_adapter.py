@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import tomllib
 from pathlib import Path
 
@@ -81,6 +82,16 @@ def make_source(root: Path, extra: list[dict]) -> Path:
     (chart_gold / "result.json").write_text("{}")
     (chart_gold / "result.npy").write_bytes(b"npy")
     return root
+
+
+# The fake sources are not git checkouts of the pinned commit; the check itself is
+# tested below on a real repository.
+CHECK_SOURCE_COMMIT = ad.AgenticDataBenchAdapter.check_source_commit
+
+
+@pytest.fixture(autouse=True)
+def any_source_commit(monkeypatch):
+    monkeypatch.setattr(ad.AgenticDataBenchAdapter, "check_source_commit", staticmethod(lambda source: None))
 
 
 @pytest.fixture
@@ -304,3 +315,67 @@ def test_parity_split_generates_only_the_subset(source, data, tmp_path):
 def test_unknown_split_is_rejected(tmp_path):
     with pytest.raises(ValueError):
         ad.AgenticDataBenchAdapter(tmp_path, split="lite")
+
+
+def git_source(root: Path) -> str:
+    """Commit a fake source to a new git repository; returns the commit."""
+    make_source(root, [])
+    git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-q", "-m", "fake"], check=True)
+    return subprocess.run(git + ["rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def test_source_dir_must_be_the_pinned_commit(tmp_path, monkeypatch, data):
+    root = tmp_path / "AgenticDataBench"
+    head = git_source(root)
+    monkeypatch.setattr(ad.AgenticDataBenchAdapter, "check_source_commit", staticmethod(CHECK_SOURCE_COMMIT))
+    out = tmp_path / "out"
+    with pytest.raises(RuntimeError, match="not the pinned"):
+        ad.AgenticDataBenchAdapter(out, source_dir=root, task_ids=["loan_risk_5"]).run()
+    assert not out.exists()
+
+    monkeypatch.setattr(ad, "SOURCE_COMMIT", head)
+    ad.AgenticDataBenchAdapter(out, source_dir=root, task_ids=["loan_risk_5"]).run()
+    assert (out / "loan_risk_5" / "task.toml").exists()
+
+    # A changed or added gold file is not the pinned commit either.
+    (root / "testbed" / "gold" / "loan_risk_5" / "extra.csv").write_text("x")
+    with pytest.raises(RuntimeError, match="local changes"):
+        ad.AgenticDataBenchAdapter(out, source_dir=root, task_ids=["loan_risk_5"], overwrite=True).run()
+
+
+def test_source_dir_that_is_not_a_checkout_is_refused(source, tmp_path, monkeypatch):
+    monkeypatch.setattr(ad.AgenticDataBenchAdapter, "check_source_commit", staticmethod(CHECK_SOURCE_COMMIT))
+    with pytest.raises(RuntimeError, match="not a git checkout"):
+        ad.AgenticDataBenchAdapter(tmp_path / "out", source_dir=source).run()
+
+
+@pytest.mark.parametrize(
+    ("ids", "kwargs", "message"),
+    [
+        (["loan_risk_5", "agriculture_99"], {}, "no such task"),
+        (["loan_model_2"], {}, "excluded"),
+        (["tourism_000"], {"split": "parity"}, "not in the parity split"),
+    ],
+)
+def test_task_ids_that_would_not_be_generated_are_an_error(tmp_path, monkeypatch, ids, kwargs, message):
+    source = make_source(tmp_path / "AgenticDataBench", [dict(PLAIN, id="loan_model_2", domain="loan_model")])
+
+    def no_listing():
+        raise AssertionError("the Hugging Face listing ran before the task ids were checked")
+
+    monkeypatch.setattr(ad.AgenticDataBenchAdapter, "_data_files", staticmethod(no_listing))
+    if kwargs.get("split") == "parity":
+        all_ids = [json.loads(line)["id"] for line in (source / "testbed" / "tasks" / "dev.jsonl").read_text().splitlines()]
+        assert "tourism_000" not in ad.AgenticDataBenchAdapter.parity_ids([i for i in all_ids if i not in ad.EXCLUDED_TASKS])
+    with pytest.raises(ValueError, match=message):
+        ad.AgenticDataBenchAdapter(tmp_path / "out", source_dir=source, task_ids=ids, **kwargs).run()
+
+
+def test_excluded_task_ids_are_generated_with_include_excluded(tmp_path, data):
+    source = make_source(tmp_path / "AgenticDataBench", [dict(PLAIN, id="loan_model_2", domain="loan_model")])
+    out = tmp_path / "out"
+    ad.AgenticDataBenchAdapter(out, source_dir=source, task_ids=["loan_model_2"], include_excluded=True).run()
+    assert [p.name for p in out.iterdir()] == ["loan_model_2"]
