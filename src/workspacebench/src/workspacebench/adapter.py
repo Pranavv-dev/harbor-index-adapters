@@ -91,8 +91,9 @@ LITE_IDS = frozenset(
 
 # Tasks left out of the generated dataset, with the reason: no output built only
 # from the task's inputs can pass every rubric point (a rubric contradicts the
-# inputs or another rubric), so the oracle cannot reach 100%. Each has a written
-# proof; see the README. Source: excluded_tasks.json next to this file.
+# inputs or another rubric), so the oracle cannot reach 100%. Each entry in
+# excluded_tasks.json (next to this file) gives the reason and the best score an
+# honest answer reaches; the README summarises them.
 EXCLUDED_TASKS: dict[str, str] = {
     name: f"{e['reason']} (best honest answer: {e['honest_score']})"
     for name, e in json.loads((Path(__file__).parent / "excluded_tasks.json").read_text(encoding="utf-8")).items()

@@ -6,7 +6,7 @@
     ],
     "original_benchmark": [
       {
-        "split": "test",
+        "split": "full",
         "size": 776,
         "harness": "agent",
         "supported_agents": [
@@ -22,7 +22,7 @@
     ],
     "harbor_adapter": [
       {
-        "split": "test",
+        "split": "full",
         "adapted_benchmark_size": 723,
         "parity_benchmark_size": 50,
         "parity_sampling_rate": 0.0692,
