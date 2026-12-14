@@ -56,8 +56,9 @@ def test_a_boolean_index_is_not_rubric_1():
     assert error and "not one each" in error
 
 
-def _run_main(tmp_path, monkeypatch, replies):
-    """Run grade.main() with the judge replaced by `replies`, one result per call."""
+def _run_main(tmp_path, monkeypatch, replies, exit_codes=None):
+    """Run grade.main() with the judge replaced by `replies`, one result per call,
+    the judge process exiting with `exit_codes` (0 for every call by default)."""
     g = _grade()
     task, collected = tmp_path / "task", tmp_path / "collected"
     task.mkdir()
@@ -72,9 +73,10 @@ def _run_main(tmp_path, monkeypatch, replies):
 
     def fake_judge(cmd, **kwargs):
         reply = replies[len(calls)]
+        code = exit_codes[len(calls)] if exit_codes else 0
         calls.append(cmd)
         (g.CASE / "rubrics_judge--test.json").write_text(json.dumps(reply))
-        return subprocess.CompletedProcess(cmd, 0, "", "")
+        return subprocess.CompletedProcess(cmd, code, "", "")
 
     monkeypatch.setattr(g.subprocess, "run", fake_judge)
     return g.main(), calls, tmp_path / "verifier"
@@ -93,6 +95,22 @@ def test_malformed_replies_every_time_are_a_verifier_error(tmp_path, monkeypatch
     code, calls, verifier = _run_main(tmp_path, monkeypatch, [bad, bad, bad])
     assert code == 1 and len(calls) == 3
     assert not (verifier / "reward.txt").exists()
+
+
+def test_a_judge_that_exits_nonzero_is_not_scored(tmp_path, monkeypatch):
+    # A valid-shaped result left behind by a judge that exited 1 must not earn a reward.
+    good = _result([(0, True), (1, True), (2, True)])
+    code, calls, verifier = _run_main(tmp_path, monkeypatch, [good, good, good], exit_codes=[1, 1, 1])
+    assert code == 1 and len(calls) == 3
+    assert not (verifier / "reward.txt").exists()
+
+
+def test_a_judge_that_exits_nonzero_is_judged_again(tmp_path, monkeypatch):
+    first = _result([(0, True), (1, True), (2, True)])
+    second = _result([(0, True), (1, False), (2, True)])
+    code, calls, verifier = _run_main(tmp_path, monkeypatch, [first, second], exit_codes=[1, 0])
+    assert code == 0 and len(calls) == 2
+    assert (verifier / "reward.txt").read_text().strip() == str(2 / 3)
 
 
 def test_a_judge_that_failed_every_attempt_is_not_rerun(tmp_path, monkeypatch):

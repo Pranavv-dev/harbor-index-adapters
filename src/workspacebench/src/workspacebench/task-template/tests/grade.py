@@ -17,6 +17,8 @@ Steps, each one upstream's own code (Workspace-Bench @ 3fbd0f1 in /opt/wsb):
    passed / the task's number of rubrics. Upstream's judge at 3fbd0f1 accepts a
    verdict list that skips or repeats a rubric and divides by its length; here a
    result without exactly one verdict per rubric is a judge failure (below).
+   A judge process that exits non-zero is a failed attempt too, even if it left
+   a complete-looking result behind: that result is not scored.
    If every judge attempt fails, upstream would count all
    rubrics as failed (reward 0). Here that is a verifier error instead: no
    reward is written and the script exits non-zero, so the run records the
@@ -85,6 +87,7 @@ def write_reward(value: float, details: dict) -> None:
 
 
 SHAPE_ERROR = "judge gave verdicts for rubrics"
+EXIT_ERROR = "judge exited with code"
 
 
 def count_passed(result: dict, total: int) -> tuple[int, str | None]:
@@ -156,9 +159,11 @@ def main() -> int:
     total = len(meta.get("rubrics") or [])
     VERIFIER.mkdir(parents=True, exist_ok=True)
     # A reply that doesn't give exactly one verdict per rubric is judged again
-    # (as upstream's later fix, PR #38, does), up to JUDGE_SHAPE_ATTEMPTS times in
-    # all; if every reply is malformed, the trial is a verifier error.
+    # (as upstream's later fix, PR #38, does), and so is a judge process that
+    # exits non-zero, up to JUDGE_SHAPE_ATTEMPTS times in all; if every attempt
+    # fails this way, the trial is a verifier error.
     attempts = max(1, int(os.environ.get("JUDGE_SHAPE_ATTEMPTS", "3")))
+    error = None
     for attempt in range(1, attempts + 1):
         for stale in glob.glob(str(CASE / "rubrics_judge--*.json")):
             os.remove(stale)
@@ -170,6 +175,10 @@ def main() -> int:
         suffix = "" if attempt == 1 else f".{attempt}"
         (VERIFIER / f"judge_stdout{suffix}.txt").write_text(proc.stdout[-200000:])
         (VERIFIER / f"judge_stderr{suffix}.txt").write_text(proc.stderr[-200000:])
+        if proc.returncode != 0:
+            error = f"{EXIT_ERROR} {proc.returncode}"
+            print(f"judge attempt {attempt} of {attempts}: {error}", file=sys.stderr)
+            continue
 
         found = glob.glob(str(CASE / "rubrics_judge--*.json"))
         if not found:
