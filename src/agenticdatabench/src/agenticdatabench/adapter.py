@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 TEMPLATE_DIR = Path(__file__).parent / "task-template"
 
 SOURCE_REPO = "https://github.com/AgenticDataBench/AgenticDataBench.git"
-SOURCE_COMMIT = "e81dda8eb311fe5746b21248d9cf1be980ab55d4"
+SOURCE_COMMIT = "078b4f4e96fd08c42e7effb1ce233f939af71618"
 DATA_REPO = "shawnzzzh/AgenticDataBench"
 DATA_REVISION = "3b0ac3fde63fd615de92bf70c1dd93b73f92d92f"
 

@@ -248,7 +248,7 @@ def test_excluded_task_without_a_reference_answer_is_generated(tmp_path, data, m
     assert sorted(p.name for p in (t / "tests" / "gold").iterdir()) == ["labels.csv"]
 
 
-# The 229 kept task ids at the pinned commit, by domain.
+# The 231 kept task ids at the pinned commit, by domain.
 KEPT_IDS = {
     "agriculture": "02 03 04 06 07 09 10 12 14 15 16 18 20 21 22 24 25 28 29 30 31 32",
     "ecommerce": "01 03 06 07 10 13 14 15 16 21 26 30 32 35",
@@ -256,23 +256,23 @@ KEPT_IDS = {
     "entertainment": "02 03 04 07 08",
     "financial": "163 167 234 236 270 276 290 293 297 310 311 317 318 325 364 365 425 44 52 536 71 83 84 95",
     "healthcare": "01 02 03 04 05 06 08 11 12 13 14 15 16 17 18 19 20 23 24 25 26 27 31 33",
-    "loan_model": "18 20",
-    "loan_risk": "1 10 11 13 14 15 2 20 25 3 31 33 35 36 37 4 41 42 43 44 5 6 7 8 9",
-    "real_estate": "01 03 04 06 07 08 09 11 12 13 14 15 16 18 19 21 22 25 26 27 29 30 31 32",
+    "loan_model": "13 14 18 20",
+    "loan_risk": "1 10 11 13 14 2 20 25 3 31 33 35 36 37 4 41 42 43 44 5 6 7 8 9",
+    "real_estate": "01 03 04 06 07 08 09 11 12 13 14 15 16 17 18 19 21 22 25 26 27 29 30 31 32",
     "social_network": "01 02 05 06 08 10 11 16 18 21 22 23 24 25 26 27 30 31 33",
     "sports": "06 07 08 09 11 13 14 16 17 20 24 25 27 28 30 32 33",
     "strategy": "2 3 5 7",
     "tourism": "01 02 04 05 08 10 11 12 14 15 16 17 19 20 23 24 25 28 29 30 31 32",
     "transportation": "02 05 06 07 08 10 11 13 16 18 19 21 22 23 24 26 27 28 29 30 31 32 35",
 }
-# The subset parity ran on (`--split parity`).
+# The parity subset (`--split parity`).
 PARITY_TASKS = {
     "agriculture_03", "agriculture_14", "agriculture_20", "agriculture_21", "agriculture_25",
     "ecommerce_10", "ecommerce_14", "ecommerce_15", "energy_10", "entertainment_04",
     "financial_52", "financial_270", "financial_290", "financial_310", "financial_425",
     "healthcare_04", "healthcare_05", "healthcare_12", "healthcare_23", "healthcare_25",
-    "loan_model_18", "loan_risk_3", "loan_risk_6", "loan_risk_8", "loan_risk_11", "loan_risk_13",
-    "real_estate_06", "real_estate_14", "real_estate_15", "real_estate_21", "real_estate_25",
+    "loan_model_14", "loan_risk_7", "loan_risk_9", "loan_risk_11", "loan_risk_13", "loan_risk_31",
+    "real_estate_06", "real_estate_14", "real_estate_15", "real_estate_19", "real_estate_22",
     "social_network_11", "social_network_22", "social_network_25", "social_network_27",
     "sports_06", "sports_17", "sports_27", "sports_30", "strategy_2",
     "tourism_01", "tourism_04", "tourism_19", "tourism_31", "tourism_32",
@@ -282,7 +282,7 @@ PARITY_TASKS = {
 
 def test_parity_split_is_the_fixed_subset():
     ids = [f"{d}_{n}" for d, nums in KEPT_IDS.items() for n in nums.split()]
-    assert len(ids) == 229
+    assert len(ids) == 231
     assert not set(ids) & ad.EXCLUDED_TASKS.keys()
     assert ad.AgenticDataBenchAdapter.parity_ids(ids) == PARITY_TASKS
     assert ad.AgenticDataBenchAdapter.parity_ids(list(reversed(ids))) == PARITY_TASKS

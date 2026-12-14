@@ -1,7 +1,7 @@
 """Grade one AgenticDataBench task the way upstream does.
 
 Mirrors testbed/evaluate.py and testbed/da_agent/evaluators/evaluation.py
-(AgenticDataBench @ e81dda8): every eval_func string from the task config is
+(AgenticDataBench @ 078b4f4): every eval_func string from the task config is
 run with its gold and output file names replaced by full paths, each check
 scores 0.0-1.0, and the task score is their mean. The whole task has upstream's
 default 120 s evaluation timeout. Upstream's trajectory bookkeeping is left out:
