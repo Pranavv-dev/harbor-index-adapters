@@ -34,11 +34,15 @@ OUT = Path("/logs/wsb_collected")
 
 
 def stream_events(text: str):
+    """The JSON objects in a stream-json log. Other lines (stderr is mixed in,
+    and may hold a bare number, list or string) are skipped."""
     for line in text.splitlines():
         try:
-            yield json.loads(line)
+            e = json.loads(line)
         except ValueError:
             continue
+        if isinstance(e, dict):
+            yield e
 
 
 def final_text(text: str) -> str:

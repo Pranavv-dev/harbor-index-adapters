@@ -49,11 +49,15 @@ CASE = Path("/tmp/wsb-case")
 
 
 def stream_events(text: str):
+    """The JSON objects in a stream-json log. Other lines (stderr is mixed in,
+    and may hold a bare number, list or string) are skipped."""
     for line in text.splitlines():
         try:
-            yield json.loads(line)
+            e = json.loads(line)
         except ValueError:
             continue
+        if isinstance(e, dict):
+            yield e
 
 
 def to_trace(text: str, prompt: str) -> list[dict]:
@@ -69,8 +73,14 @@ def to_trace(text: str, prompt: str) -> list[dict]:
     events = [{"type": "text", "role": "user", "content": prompt, "timestamp": None}]
     pending = {}
     for e in stream_events(text):
+        message = e.get("message")
+        blocks = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(blocks, list):
+            continue
         if e.get("type") == "assistant":
-            for b in (e.get("message") or {}).get("content") or []:
+            for b in blocks:
+                if not isinstance(b, dict):
+                    continue
                 if b.get("type") == "text":
                     events.append({"type": "text", "role": "assistant", "content": b.get("text", ""), "timestamp": None})
                 elif b.get("type") == "tool_use":
@@ -79,11 +89,13 @@ def to_trace(text: str, prompt: str) -> list[dict]:
                         "input": b.get("input") if isinstance(b.get("input"), dict) else {},
                         "output": {}, "timestamp": None,
                     }
-                    pending[b.get("id")] = ev
+                    if isinstance(b.get("id"), str):
+                        pending[b["id"]] = ev
                     events.append(ev)
         elif e.get("type") == "user":
-            for b in (e.get("message") or {}).get("content") or []:
-                if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("tool_use_id") in pending:
+            for b in blocks:
+                if isinstance(b, dict) and b.get("type") == "tool_result" and isinstance(b.get("tool_use_id"), str) \
+                        and b["tool_use_id"] in pending:
                     ev = pending[b["tool_use_id"]]
                     ev["output"] = b.get("content")
                     ev["isError"] = b.get("is_error") is True

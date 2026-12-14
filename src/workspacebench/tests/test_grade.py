@@ -6,6 +6,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+import types
 
 from workspacebench import adapter as ad
 
@@ -204,3 +205,35 @@ def test_an_output_named_metadata_json_is_graded_not_mistaken_for_a_case(tmp_pat
     assert (tmp_path / "verifier" / "reward.txt").read_text().strip() == "1.0"
     called = json.loads((tmp_path / "verifier" / "rubrics_judge.json").read_text())["called_with"]
     assert called == [str(tmp_path / "case"), str(tmp_path / "case" / "judge.yaml"), True, 3]
+
+
+_ODD_LINES = ["123", "null", "[1, 2]", '"a string"', "not json at all",
+              '{"type": "assistant", "message": "no blocks"}',
+              '{"type": "assistant", "message": {"content": "a string, not blocks"}}',
+              '{"type": "assistant", "message": {"content": [1, "a", null]}}',
+              '{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": ["t1"]}]}}']
+
+
+def test_odd_log_lines_are_skipped_by_the_trace():
+    # The log is `claude ... 2>&1 | tee`, so stderr lines are mixed into the stream-json.
+    text = "\n".join(_ODD_LINES) + "\n" + _stream(_CALL, _RESULTS)
+    assert _grade().to_trace(text, "p") == _grade().to_trace(_stream(_CALL, _RESULTS), "p")
+
+
+def _collect(monkeypatch):
+    # collect_outputs.py imports upstream's agent_runner, which exists only in the task image.
+    monkeypatch.setitem(sys.modules, "agent_runner", types.ModuleType("agent_runner"))
+    spec = importlib.util.spec_from_file_location("wsb_collect", ad.TEMPLATE_DIR / "environment" / "collect_outputs.py")
+    mod = importlib.util.module_from_spec(spec)
+    before, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec.loader.exec_module(mod)
+    finally:
+        sys.dont_write_bytecode = before
+    return mod
+
+
+def test_collector_reads_the_final_answer_past_odd_log_lines(monkeypatch):
+    text = "\n".join(_ODD_LINES + ['{"type": "result", "result": "first"}', "42",
+                                   '{"type": "result", "result": "Saved /app/model_output/report.docx"}', "[]"])
+    assert _collect(monkeypatch).final_text(text) == "Saved /app/model_output/report.docx"
