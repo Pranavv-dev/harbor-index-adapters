@@ -1,12 +1,11 @@
 """compare_model (tests/metrics/ml.py) must not score a failed metric as a pass.
 
 Upstream's metric functions return (0.0, errors) when they fail, and 0.0 is a
-perfect value for lower-is-better metrics (MAE, MSE, KS, ...), so a crash or a
-NaN used to score 1.0. Multi-column checks crashed on every input.
+perfect value for lower-is-better metrics (MAE, MSE, KS, ...). Up to e81dda8 a
+crash or a NaN scored 1.0, and multi-column checks crashed on every input;
+upstream fixed this in fde3705, which the vendored ml.py (078b4f4) includes.
 
-Needs the verifier's packages:
-  uv run --with-requirements src/agenticdatabench/task-template/environment/requirements-verifier.txt \
-      --with pytest pytest tests/test_grader_model.py
+Runs with the dev group, which has the verifier's versions of the packages.
 """
 
 from __future__ import annotations
@@ -91,9 +90,15 @@ def test_close_answer_still_scores(compare_model, tmp_path):
     assert score(compare_model, tmp_path, close, **SINGLE) == pytest.approx(0.9)
 
 
-def test_failure_is_reported(compare_model, tmp_path):
+@pytest.mark.parametrize("junk", ["x", float("inf"), -float("inf")])
+def test_failure_is_reported(compare_model, tmp_path, junk):
     GOLD.to_csv(tmp_path / "gold.csv", index=False)
-    GOLD.assign(x="x").to_csv(tmp_path / "out.csv", index=False)
+    GOLD.assign(x=junk).to_csv(tmp_path / "out.csv", index=False)
     result = compare_model(str(tmp_path / "out.csv"), str(tmp_path / "gold.csv"), **SINGLE)
     assert result["score"] == 0.0
-    assert any("could not be computed" in e for e in result["errors"])
+    assert any("fail to calculate mae" in e for e in result["errors"])
+
+
+def test_cell_missing_on_one_side_lowers_the_score(compare_model, tmp_path):
+    one_missing = GOLD.assign(x=[0.12, None, 0.91, 0.33])
+    assert score(compare_model, tmp_path, one_missing, **SINGLE) == pytest.approx(0.75)

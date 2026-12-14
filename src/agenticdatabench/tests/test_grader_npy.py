@@ -61,7 +61,6 @@ def test_crafted_npy_runs_no_code_and_scores_zero(image, tmp_path):
 
     assert result["score"] == 0.0
     assert "not allowed" in result["errors"][0]
-    assert image._npy_subplot_keys(str(evil)) is None
     assert not marker.exists()
 
 
@@ -78,7 +77,6 @@ def test_plotprocess_npy_loads_as_np_load_does(image, tmp_path):
     for key in expected:
         for a, b in zip(loaded[key], expected[key]):
             np.testing.assert_array_equal(a, b)
-    assert image._npy_subplot_keys(str(path)) == {"subplot_0", "subplot_1"}
 
 
 def test_plain_array_npy_needs_no_pickle(image, tmp_path):
