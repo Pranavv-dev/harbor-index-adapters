@@ -266,3 +266,13 @@ def test_metadata_normalized_like_upstream(repo, tmp_path):
     assert meta["id"] == "33"
     assert meta["job"] == meta["persona"]
     assert meta["file_system"] == meta["user_profit"] == ad.PERSONA_TO_FILE_SYSTEM[meta["persona"]]
+
+
+def test_difficulty_maps_chinese_levels_to_harbor_labels():
+    assert ad._difficulty("中等（步骤不超过10步且包含协同类型2）") == "medium"
+    assert ad._difficulty("简单（步骤不超过5步且包含协同类型1）") == "easy"
+    assert ad._difficulty("困难（步骤超过10步且包含协同类型3）") == "hard"
+    assert ad._difficulty("hard") == "hard"
+    assert ad._difficulty(None) == "medium"
+    with pytest.raises(ValueError):
+        ad._difficulty("extreme")

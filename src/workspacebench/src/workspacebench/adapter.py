@@ -89,6 +89,22 @@ LITE_IDS = frozenset(
     """.split()
 )
 
+# Upstream's task_diff: English tasks say easy/medium/hard; Chinese tasks give a
+# sentence that starts with the same level (简单/中等/困难, e.g. "中等（步骤不超过10步…）").
+_CN_DIFFICULTY = {"简单": "easy", "中等": "medium", "困难": "hard"}
+
+
+def _difficulty(raw: object) -> str:
+    """Map upstream's task_diff to Harbor's easy/medium/hard (missing: medium)."""
+    text = str(raw or "medium").strip()
+    if text in ("easy", "medium", "hard"):
+        return text
+    for prefix, level in _CN_DIFFICULTY.items():
+        if text.startswith(prefix):
+            return level
+    raise ValueError(f"unknown task_diff {text!r}")
+
+
 # Tasks left out of the generated dataset, with the reason: no output built only
 # from the task's inputs can pass every rubric point (a rubric contradicts the
 # inputs or another rubric), so the oracle cannot reach 100%. Each entry in
@@ -290,7 +306,7 @@ class WorkspaceBenchAdapter:
             task_name=task.name,
             language=task.language,
             persona=task.persona_dir.removesuffix("_Workdir").lower(),
-            difficulty=str(task.meta.get("task_diff") or "medium"),
+            difficulty=_difficulty(task.meta.get("task_diff")),
             storage_mb=str(PERSONA_STORAGE_MB[task.persona_dir]),
             collect_meta_b64=self._collect_meta_b64(task),
         )
