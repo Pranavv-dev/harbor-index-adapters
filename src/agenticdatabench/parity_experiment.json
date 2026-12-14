@@ -4,11 +4,11 @@
     "agent": "claude-code@2.1.311",
     "model": "claude-haiku-4-5",
     "date": "YYYY-MM-DD",
-    "adapted_benchmark_size": 229,
+    "adapted_benchmark_size": 231,
     "parity_benchmark_size": 50,
     "number_of_runs": 3,
     "notes": null,
-    "original_parity_repo": "https://github.com/Pranavv-dev/AgenticDataBench/tree/harbor-adapter",
+    "original_parity_repo": "https://github.com/Pranavv-dev/AgenticDataBench/tree/harbor-adapter-078b4f4",
     "adapter_pr": [
       "https://github.com/harbor-index/adapters/pull/53"
     ],

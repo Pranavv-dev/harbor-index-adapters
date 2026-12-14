@@ -1,7 +1,7 @@
 [project]
 name = "harbor-agenticdatabench-adapter"
 version = "0.1.0"
-description = "Harbor adapter for AgenticDataBench: data-agent tasks over real data files in 15 domains, graded against gold output files"
+description = "Harbor adapter for AgenticDataBench: data-agent tasks over real data files in 14 domains, graded against gold output files"
 readme = "README.md"
 authors = [
     { name = "Pranav Vashistha", email = "220042524+Pranavv-dev@users.noreply.github.com" }

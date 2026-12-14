@@ -139,10 +139,9 @@ class AdbTask:
 
         Upstream's runners pass the agent the plot helper and the plotting
         instructions for the outputs named in a task's post_process_func. The
-        current tasks/dev.jsonl no longer carries that field; the names are the
-        first argument of each compare_image check, which gives the same list
-        as post_process_func in the earlier dev.jsonl (682960d) for all 40 chart
-        tasks.
+        names here are the first argument of each compare_image check, which
+        gives the same list for all 40 chart tasks, and the oracle needs those
+        checks anyway to find each chart's gold file.
         """
         names = []
         for func in as_list(self.config["eval_func"]):
