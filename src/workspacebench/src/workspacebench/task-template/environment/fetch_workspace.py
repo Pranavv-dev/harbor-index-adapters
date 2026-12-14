@@ -192,9 +192,10 @@ def select_entries(infos, ends, prefix: str, dest: str, skip: set[str]) -> tuple
 def snapshot(work_dir: str) -> dict:
     """Same walk as upstream agent_runner._snapshot_work_dir_files."""
     out = {}
-    target = os.path.join(work_dir, "model_output")
+    target = os.path.abspath(os.path.join(work_dir, "model_output"))
     for dirpath, dirnames, filenames in os.walk(work_dir):
-        if os.path.abspath(dirpath).startswith(target):
+        here = os.path.abspath(dirpath)
+        if here == target or here.startswith(target + os.sep):  # upstream's _is_under
             dirnames[:] = []
             continue
         dirnames[:] = [d for d in dirnames if d not in SKIPPED_DIRS and not d.startswith(".")]

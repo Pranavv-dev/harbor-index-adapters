@@ -227,7 +227,7 @@ class WorkspaceBenchAdapter:
             if len(found) != 388:
                 raise RuntimeError(f"Expected 388 {language} tasks in {tasks_dir}, found {len(found)}")
             for d in found:
-                meta = normalize_meta(json.loads((d / "metadata.json").read_text()), d.name)
+                meta = normalize_meta(json.loads((d / "metadata.json").read_text(encoding="utf-8")), d.name)
                 tasks.append(WorkspaceTask(int(d.name), language, meta, d))
         return tasks
 
@@ -258,10 +258,10 @@ class WorkspaceBenchAdapter:
 
     @staticmethod
     def _render(path: Path, **values: str) -> None:
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         for key, value in values.items():
             text = text.replace("{" + key + "}", value)
-        path.write_text(text)
+        path.write_text(text, encoding="utf-8")
 
     @staticmethod
     def _collect_meta_b64(task: WorkspaceTask) -> str:
@@ -291,9 +291,9 @@ class WorkspaceBenchAdapter:
             task_target_output_dir=OUTPUT_DIR,
             language=task.language,
         )
-        (task_dir / "instruction.md").write_text(prompt)
+        (task_dir / "instruction.md").write_text(prompt, encoding="utf-8")
         # The verifier puts the prompt at the start of the trace, as upstream does.
-        (task_dir / "tests" / "instruction.md").write_text(prompt)
+        (task_dir / "tests" / "instruction.md").write_text(prompt, encoding="utf-8")
 
         self._render(
             task_dir / "environment" / "Dockerfile",
@@ -315,7 +315,7 @@ class WorkspaceBenchAdapter:
         judge_task = task_dir / "tests" / "task"
         judge_task.mkdir(parents=True)
         (judge_task / "metadata.json").write_text(
-            json.dumps(task.meta, ensure_ascii=False, indent=2) + "\n"
+            json.dumps(task.meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
         shutil.copytree(task.source_dir / "data", judge_task / "data")
 

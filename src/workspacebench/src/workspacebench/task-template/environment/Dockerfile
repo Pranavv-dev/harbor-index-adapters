@@ -1,6 +1,8 @@
 # Workspace-Bench task image. Everything above the workspace step is the same
 # for every task, and the workspace step is the same for every task of one
-# persona and language, so Docker's layer cache keeps it to 10 workspace layers.
+# persona and language, so Docker's layer cache keeps it to 10 workspace layers,
+# plus one for each of the 5 tasks that leave leaked files out of /app.
+# The apt packages are not pinned; the base image is, by digest.
 #
 # Tooling follows upstream evaluation/docker/Dockerfile (Workspace-Bench @
 # 3fbd0f1), minus the Codex / OpenClaw / DeepAgents / DeepSeek harnesses.
