@@ -23,7 +23,7 @@ AgenticDataBench ([paper](https://arxiv.org/abs/2607.01647), VLDB 2026; [code](h
 - **Upstream's grader.** `tests/evaluate.py` runs each task's own `eval_func` strings with upstream's metric functions (vendored in `tests/metrics/` from `078b4f4`). It binds file paths and averages scores exactly as upstream's `Evaluator` does, within the same 120 s evaluation timeout. The metric functions are upstream's, with two changes: the agent's chart `.npy` is loaded without running code from it, and an infinite number in a CSV cell no longer matches every gold number (see [Notes & Caveats](#notes--caveats)).
 - **Grading in a separate container.** As upstream grades outside the agent's container, the verifier here runs in a fresh container from the same image (`[verifier] environment_mode = "separate"`). It receives only the files listed in `task.toml`'s `artifacts`: the outputs the task asks for, plus the plot data next to each graded chart. The gold files never enter the agent's container, and nothing the agent changes there (the grader's packages, Python itself) reaches the grader. Its output files do reach the grader, so the plot data (`.npy`) is loaded with only numpy arrays, dtypes and scalars allowed; upstream's `np.load(..., allow_pickle=True)` would run code from a crafted file (see Notes & Caveats). Check: a solve.sh that does no work but replaces the grader's Python with a script that writes reward 1.0 scored 1.0 with the grader in the agent's container, and 0.0 with it in its own container (financial_52, Harbor 0.27.0).
 - **Oracle.** `solution/solve.sh` copies upstream's gold files into `/workspace` under the output names the task asks for: for each output, the gold file its check compares it with (the first one when a check accepts several variants of the answer), plus the plot data for chart tasks.
-  - TODO (pending run): Harbor oracle on all 231 tasks at `078b4f4`. Result: TODO.
+  - Harbor oracle (Harbor 0.27.0, Docker, 2 trials at a time, finished 2026-12-15 UTC): 231/231 tasks score 1.0 in one pass, 0 errors, 3 h 11 min. That run graded with the grader from before the infinity fix (below). `harbor jobs regrade`, which reruns only the verifier on the same oracle outputs, gives 231/231 at 1.0 with the current grader as well (0 rewards changed). The two datasets differ only in `tests/metrics/table.py` and `SOURCE.md`.
   - Offline check (2026-12-14 UTC, no Docker): each generated task's own `tests/evaluate.py`, run with the verifier's pinned packages on just the oracle files its `task.toml` artifacts name, scores 1.0 on all 231 tasks.
 
 ## Generated Task Structure
@@ -48,7 +48,7 @@ agenticdatabench/
 │       ├── evaluate.py           # Upstream's scoring loop for one task
 │       ├── task_config.json      # The task's eval_func, output and gold file names
 │       ├── gold/                 # Upstream's gold files, with any accepted variants of the answer
-│       ├── metrics/              # Upstream's metric functions (SOURCE.md lists the one change)
+│       ├── metrics/              # Upstream's metric functions (SOURCE.md lists the two changes)
 │       └── da_utils.py           # Upstream's timeout helper
 ```
 
