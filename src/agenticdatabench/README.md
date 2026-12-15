@@ -123,7 +123,7 @@ TODO: parity has not been run yet. The plan below was approved on the adapter PR
 - **Kept from upstream's harness on the original side:** the work dir is a host folder mounted into the container, so file timestamps and Python's unsorted directory listing order differ from Harbor's. Shell `ls` output is the same.
 - **Subset:** 50 of the 231 tasks (`--split parity`), spread over the domains in proportion to their size with at least one each, drawn with seed 0 before any run. It covers all 14 domains and every check type. By the tasks that have each kind of check: 39 of the 178 with a CSV check, 8 of 40 with a chart, 7 of 41 JSON, 4 of 15 model, 3 of 9 text and 1 of 3 SQLite. The 50 ids are in the fork's `harbor_parity/parity_tasks.txt`. The same procedure over the 229 tasks at `e81dda8` gave 44 of these 50; the move swapped loan_model_18, loan_risk_3, 6, 8 and real_estate_21, 25 for loan_model_14, loan_risk_7, 9, 31 and real_estate_19, 22.
 - **Order:** a 5-task pilot on both sides (done at `e81dda8`, to estimate cost; all 5 tasks are still in the subset), then one full run per side, then the other two per side. Nothing in the adapter, the fork or the grader changes once the full runs start.
-- **Runs and metric:** 3 runs per side. A run's score is the mean task score (0–1) over the 50 tasks; reported as mean ± sample SEM. The sides match if their ranges overlap.
+- **Runs and metric:** 3 runs per side. A run's score is the mean task score (0–1) over the 50 tasks; reported as mean ± sample SEM. Upstream's `evaluate.py` averages over the tasks that have a result, so each original-side run is checked to have all 50. The sides match if their ranges overlap.
 
 ```bash
 # Harbor side
@@ -133,10 +133,16 @@ harbor run -p ../../datasets/agenticdatabench-parity -a claude-code -m claude-ha
 # Original side (fork, branch harbor-adapter-078b4f4), from testbed/, with the same
 # ANTHROPIC_API_KEY / ANTHROPIC_BASE_URL in the environment as the Harbor side
 docker build -t claude-code da_agent/images/claude-code
-python run.py --agent claude-code --model claude-haiku-4-5 --suffix parity \
+# Grade with the verifier's pinned packages (Python 3.10, as in the task image):
+python3.10 -m venv .venv-grader
+.venv-grader/bin/pip install -r <adapters repo>/src/agenticdatabench/src/agenticdatabench/task-template/environment/requirements-verifier.txt
+# One run. Give each run its own --suffix and --output_dir: run.py reuses an existing experiment
+# with the same suffix and skips the tasks it has already finished.
+python run.py --agent claude-code --model claude-haiku-4-5 --suffix parity-r1 --output_dir output/parity-r1 \
   --example_names "$(paste -sd, harbor_parity/parity_tasks.txt)" \
   --resource_limits harbor_parity/task_resources.json
-python evaluate.py --output_dir output/<experiment id>
+.venv-grader/bin/python evaluate.py --output_dir output/parity-r1/claude-code-parity-r1-<id> --result_dir results/parity-r1
+# evaluate.py averages over the tasks that have a result: check that it prints "Number of results: 50".
 ```
 
 | Agent | Model | Metric | Runs | Dataset Size | Original (mean ± SEM) | Harbor (mean ± SEM) |
