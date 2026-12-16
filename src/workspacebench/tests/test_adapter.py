@@ -262,6 +262,17 @@ def test_excluded_tasks_have_reasons():
     assert all(n[:3] in ("en-", "cn-") and len(r) > 30 for n, r in ad.EXCLUDED_TASKS.items())
 
 
+def test_input_exclusions_match_the_mismatch_list():
+    """The 2026-12-16 exclusions are exactly the tasks input_mismatches.json marks as excluded."""
+    here = Path(ad.__file__).parent
+    raw = json.loads((here / "excluded_tasks.json").read_text(encoding="utf-8"))
+    tasks = json.loads((here.parents[1] / "input_mismatches.json").read_text(encoding="utf-8"))["tasks"]
+    by_input = {name for name, e in raw.items() if e["decided"] == "2026-12-16"}
+    assert by_input == {name for name, v in tasks.items() if v["outcome"] == "excluded"}
+    assert len(by_input) == 15
+    assert all(e["decided"] in ("2026-11-20", "2026-12-16") for e in raw.values())
+
+
 def test_metadata_normalized_like_upstream(repo, tmp_path):
     """The judge reads the same metadata fields upstream's downloader adds (id, job, file_system, user_profit)."""
     out = tmp_path / "out"

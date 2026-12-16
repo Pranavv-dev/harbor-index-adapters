@@ -3,7 +3,7 @@
 Tasks whose shipped oracle (`solution/`) writes a value a rubric requires although the task's inputs lack or contradict it.
 On these tasks the oracle run checks the grading pipeline, not whether the task can be solved from its inputs.
 
-Of the 708 shipped tasks: COPIED 107 (the oracle writes a rubric value the inputs lack or contradict), LABELLED 15 (the answer itself marks the value as an assumption), CLEAN 58 (checked; every value comes from the inputs), UNCLEAR 4. Sources: independent audits of the oracle answers, and the notes the oracle builders kept for each task (builder's notes are a lower bound for COPIED: tasks never flagged were not audited). Excluded tasks are listed in `excluded_tasks.json` instead.
+Of the 708 shipped tasks: COPIED 107 (the oracle writes a rubric value the inputs lack or contradict), LABELLED 15 (the answer itself marks the value as an assumption), CLEAN 58 (checked; every value comes from the inputs), UNCLEAR 4. "The inputs" here are the task's input files as the judge gets them (`tests/task/data`); whether the agent's workspace holds the same files is a separate question, answered per task in `input_mismatches.json`. Sources: independent audits of the oracle answers, and the notes the oracle builders kept for each task (builder's notes are a lower bound for COPIED: tasks never flagged were not audited). Excluded tasks are listed in `excluded_tasks.json` instead.
 
 | task | class | source | what |
 |---|---|---|---|
