@@ -24,6 +24,12 @@ timeout_sec = 5700.0
 # The judge runs in a fresh container from the same image, which receives only
 # the artifacts above, so the agent cannot change the judge, its code or the reward.
 environment_mode = "separate"
+# The judge reads files the agent wrote, with its credential in its environment,
+# and upstream's tool gate only checks file paths, so its container can reach
+# only the model API. If ANTHROPIC_BASE_URL points at another host, allow it at
+# run time: harbor run ... --allow-verifier-host <host>.
+network_mode = "allowlist"
+allowed_hosts = ["api.anthropic.com"]
 
 # Runs in the agent container after the agent phase: upstream's output
 # collector (environment/collect_outputs.py). The expected output names are

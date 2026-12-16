@@ -95,6 +95,10 @@ def test_verifier_is_isolated(repo, tmp_path):
     assert "rubrics" not in hook["command"] and "r1" not in json.dumps(meta)
     assert "COPY collect_outputs.py" in (t / "environment" / "Dockerfile").read_text()
     assert toml["verifier"]["env"]["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] == "1"
+    # The judge reads agent-written files with its credential set, so it reaches only the model API.
+    assert toml["verifier"]["network_mode"] == "allowlist"
+    assert toml["verifier"]["allowed_hosts"] == ["api.anthropic.com"]
+    assert "network_mode" not in toml.get("environment", {}) and "network_mode" not in toml.get("agent", {})
 
 
 def test_skills_split_per_tool_like_upstream(repo, tmp_path):
