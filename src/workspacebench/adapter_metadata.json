@@ -23,10 +23,10 @@
     "harbor_adapter": [
       {
         "split": "full",
-        "adapted_benchmark_size": 723,
+        "adapted_benchmark_size": 708,
         "parity_benchmark_size": 50,
-        "parity_sampling_rate": 0.0692,
-        "registry_benchmark_size": 723,
+        "parity_sampling_rate": 0.0706,
+        "registry_benchmark_size": 708,
         "added_agents": [
           "None"
         ],
@@ -37,7 +37,7 @@
           "None"
         ],
         "parity_costs": "$135",
-        "notes": "53 of the 776 upstream tasks are excluded because no answer built from the task's inputs can pass them (excluded_tasks.json lists each with its reason). Parity cost is the total on the parity key for the agent runs, including sanity checks, superseded runs and diagnostics; the 8 counted runs cost about $66. The judge ran on a Claude subscription token."
+        "notes": "68 of the 776 upstream tasks are excluded (excluded_tasks.json lists each with its reason): 53 because no answer built from the task's inputs can pass them, and 15 because none of the input files the judge grades against is in the agent's workspace. Parity cost is the total on the parity key for the agent runs, including sanity checks, superseded runs and diagnostics; the 8 counted runs cost about $66. The judge ran on a Claude subscription token."
       }
     ]
   }

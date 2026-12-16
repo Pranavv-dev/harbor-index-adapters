@@ -105,11 +105,19 @@ def _difficulty(raw: object) -> str:
     raise ValueError(f"unknown task_diff {text!r}")
 
 
-# Tasks left out of the generated dataset, with the reason: no output built only
-# from the task's inputs can pass every rubric point (a rubric contradicts the
-# inputs or another rubric), so the oracle cannot reach 100%. Each entry in
-# excluded_tasks.json (next to this file) gives the reason and the best score an
-# honest answer reaches; the README summarises them.
+# Tasks left out of the generated dataset, with the reason. Two rules (the entry's
+# "decided" date says which):
+# - 2026-11-20: no output built only from the task's inputs can pass every rubric
+#   point (a rubric contradicts the inputs or another rubric), so the oracle
+#   cannot reach 100%.
+# - 2026-12-16: none of the input files the judge grades against is in the agent's
+#   workspace, whole, in any language or format (en-101/cn-101: the workspace's
+#   files with those names are different documents), so the task doesn't grade
+#   work the agent could do. input_mismatches.json has the evidence.
+# Each entry in excluded_tasks.json (next to this file) gives the reason, the
+# rubric points (0-based) out of reach, any unclear ones, and the best score an
+# honest answer reaches (a range when some points are unclear); the README
+# summarises them.
 EXCLUDED_TASKS: dict[str, str] = {
     name: f"{e['reason']} (best honest answer: {e['honest_score']})"
     for name, e in json.loads((Path(__file__).parent / "excluded_tasks.json").read_text(encoding="utf-8")).items()

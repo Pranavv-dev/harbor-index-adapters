@@ -3,7 +3,7 @@
 Tasks whose shipped oracle (`solution/`) writes a value a rubric requires although the task's inputs lack or contradict it.
 On these tasks the oracle run checks the grading pipeline, not whether the task can be solved from its inputs.
 
-Of the 723 shipped tasks: COPIED 109 (the oracle writes a rubric value the inputs lack or contradict), LABELLED 16 (the answer itself marks the value as an assumption), CLEAN 59 (checked; every value comes from the inputs), UNCLEAR 6. Sources: independent audits of the oracle answers, and the notes the oracle builders kept for each task (builder's notes are a lower bound for COPIED: tasks never flagged were not audited). Excluded tasks are listed in `excluded_tasks.json` instead.
+Of the 708 shipped tasks: COPIED 107 (the oracle writes a rubric value the inputs lack or contradict), LABELLED 15 (the answer itself marks the value as an assumption), CLEAN 58 (checked; every value comes from the inputs), UNCLEAR 4. Sources: independent audits of the oracle answers, and the notes the oracle builders kept for each task (builder's notes are a lower bound for COPIED: tasks never flagged were not audited). Excluded tasks are listed in `excluded_tasks.json` instead.
 
 | task | class | source | what |
 |---|---|---|---|
@@ -107,7 +107,6 @@ Of the 723 shipped tasks: COPIED 109 (the oracle writes a rubric value the input
 | en-084 | LABELLED | builder's notes | rubric 6: Source "General Office of marketing headquarters" and rubric "general manager" both stated |
 | en-090 | COPIED | builder's notes | rubric 9: 30-day contract signing and 36-hour overtime not in the four inputs, included per rubric |
 | en-096 | CLEAN | builder's notes | rubric -: Notes "none" |
-| en-101 | UNCLEAR | builder's notes | rubric n/s: Department targets/thresholds (8%, 10%, 15% reductions, etc.) are invented ("illustrative", inputs give no figures); not shown to be rubric-sourced, and the manual calls them proposed targets |
 | en-102 | COPIED | independent audit | invented supervision mechanism, rewards and penalties for rubrics 4-5 |
 | en-103 | COPIED | independent audit | rubric 9: names Netflix the top Entertainment app; the inputs rank Google Play Games first (7,165,362 reviews vs 5,456,208); notes admit following the rubric |
 | en-105 | CLEAN | builder's notes | rubric -: notes "none"; scan hit was a false positive |
@@ -135,13 +134,11 @@ Of the 723 shipped tasks: COPIED 109 (the oracle writes a rubric value the input
 | en-199 | CLEAN | builder's notes | rubric 9: Count of 34 items fixed by rubric but derived from the input rule documents (merged items) |
 | en-204 | CLEAN | builder's notes | rubric 0, 1: 8th indicator and 11 promotion indicators selected from real input items; selection only |
 | en-206 | CLEAN | builder's notes | rubric 3-6, 8: Chinese wording added next to English (e.g. 148 亿港元); no new values |
-| en-214 | COPIED | builder's notes | rubric 0, 7: Project name/period/objective taken from rubric 0 (not in inputs); 8 stages ahead (inputs show 7); 25.6% and 25.4% both stated |
 | en-215 | COPIED | builder's notes | rubric n/s: Template scores (e.g. Hong Kong 77, top 93) chosen to satisfy rubric ranges; no source scores exist |
 | en-216 | COPIED | builder's notes | rubric 3, 6: Taihu OCF -151m is labelled next to input -240.6m (labelled); "top five customers >70% of revenue" is from rubric, not in input, unlabelled; scores analyst-assigned |
 | en-221 | CLEAN | builder's notes | rubric 1, 8, 9: false positive; both file names given |
 | en-224 | CLEAN | builder's notes | rubric -: false positive |
 | en-225 | COPIED | builder's notes | rubric 10: Chinese built-in sample data not in inputs (English catalogs); file name Query_Program.py per rubric/outputs.txt |
-| en-230 | LABELLED | builder's notes | rubric 2, 4: Taipeng "smart hardware manufacturing" differs from input (patio tents, metal furniture); both stated; CTTC net and attributable profit both shown |
 | en-232 | COPIED | builder's notes | rubric 1, 2, 3: Taihu ROE 21.26%, Starcart ROE 56.93%, Juxing revenue RMB 492m are earliest-year figures presented as 2024 (2024: 14.45%, 31.93%, RMB 1,001.6m); data note does not disclose it |
 | en-243 | CLEAN | builder's notes | rubric 15, 18, 19: Rubric misattributed sources; output uses the true input sources |
 | en-246 | COPIED | builder's notes | rubric 21: Monthly average growth -0.17% (rubric; inputs give -0.14%), shown in report and xlsx without a note; extra csv created per rubric |
@@ -174,8 +171,6 @@ Of the 723 shipped tasks: COPIED 109 (the oracle writes a rubric value the input
 | en-321 | COPIED | builder's notes | rubric 7, 11, 15: Answer for p2_320 set to 死不瞑目 from rubric (answer file truncated); other missing rows marked "(答案文件未提供)" rather than invented |
 | en-324 | COPIED | builder's notes | rubric 5, 8, 10: Free traffic 53.3% (arithmetic 51.8%), 71.4% cumulative completion, 850,000 target (arithmetic ~296k); historical shares/P1 target 900 illustrative; inputs are blank templates |
 | en-325 | UNCLEAR | builder's notes | rubric 7, 8, 12, 13: Counts fitted by deriving sub-items and treating 3 progress rows as covered; owners/deadlines assigned by judgment; unclear how much is rubric-driven |
-| en-326 | UNCLEAR | builder's notes | rubric 12, 15, 16: 5th plan box cloned into slide 12 because rubric asks for 5 plans; template text replaced with English; content source of plan 5 not verified |
-| en-331 | CLEAN | builder's notes | rubric 0, 4: Derived from inputs; first sample block excluded |
 | en-335 | CLEAN | builder's notes | rubric -: Numbers verified against inputs |
 | en-337 | COPIED | builder's notes | rubric 9: Names, attendance counts, project names and the shift system come from rubrics (attendance xlsx blank, plan xls encrypted) |
 | en-338 | CLEAN | builder's notes | rubric -: false positive |
@@ -184,7 +179,6 @@ Of the 723 shipped tasks: COPIED 109 (the oracle writes a rubric value the input
 | en-343 | COPIED | builder's notes | rubric 10, 14, 17: Section 7 regrouped to 17/8/7 items vs source 22/13/5/8; owners/dates invented; all 55 items kept in tracking table |
 | en-344 | COPIED | builder's notes | rubric n/s: Compliance judgments and field observations assumed compliant per rubrics; inputs hold no inspection data (figures 319.60, 484.31, 2194.76, 27.8% are from inputs) |
 | en-351 | COPIED | builder's notes | rubric 1, 8: Figures 50,000 / 20,689 / -11,900 / 58,789 / 7,400 / 4,500 from rubric (input ledger differs); 3 petty-cash items (U盘 59.8, 蒸汽清洁机 1,320, 展架 62) chosen so total hits 22,530.8 |
-| en-353 | COPIED | builder's notes | rubric n/s: Scoring weights 35/25/25/15 from rubric; inputs show 40/30/30 |
 | en-354 | COPIED | builder's notes | rubric 4: Baseline 64% and targets not in inputs; 36th unfinished row taken from the docx image (grounded) |
 | en-355 | COPIED | builder's notes | rubric 3, 14: 7 clause-completion / 4 wording-refinement split; monthly self-checks for high-risk docs 3 and 5 (inputs mark all 5 docs Low risk) |
 | en-356 | CLEAN | builder's notes | rubric 2: false positive; Chinese title added |
