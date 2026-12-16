@@ -146,7 +146,7 @@ LEAKED_FILES: dict[str, list[str]] = {
 
 # Parity pool: the 100 Workspace-Bench-Lite tasks in English, with the 10 Lite tasks in
 # EXCLUDED_TASKS replaced (same persona and difficulty, an English task outside Lite whose
-# oracle was audited as using no rubric-only values and whose rubrics name no file by a
+# oracle is marked CLEAN in oracle_disclosure.md and whose rubrics name no file by a
 # placeholder the instruction never gives, lowest task number first).
 PARITY_REPLACEMENTS = {
     7: 206, 131: 177, 137: 155, 152: 25, 158: 28, 207: 58, 226: 4, 277: 279, 291: 186, 358: 111,
