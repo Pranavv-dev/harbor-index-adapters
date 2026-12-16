@@ -4,7 +4,7 @@
     "agent": "claude-code@2.1.311",
     "model": "claude-haiku-4-5",
     "date": "YYYY-MM-DD",
-    "adapted_benchmark_size": 231,
+    "adapted_benchmark_size": 230,
     "parity_benchmark_size": 50,
     "number_of_runs": 3,
     "notes": null,

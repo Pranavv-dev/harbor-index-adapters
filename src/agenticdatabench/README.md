@@ -5,8 +5,8 @@
 AgenticDataBench tests data agents on real-world data-science work. Each task puts the agent in a folder of real data files (CSV, JSON, shapefiles and others) with a business question that takes several steps of loading, cleaning, joining, statistics, modelling or plotting. The agent saves output files, and the grader compares them with gold files.
 
 - **Source:** 246 public tasks (`testbed/tasks/dev.jsonl`) in 15 domains: agriculture, ecommerce, energy, entertainment, financial, healthcare, loan_model, loan_risk, marketing, real_estate, social_network, sports, strategy, tourism and transportation. Upstream also holds 98 private tasks, which are not available.
-- **This adapter:** 231 tasks in 14 domains. 15 are excluded because no honest answer can score 1.0 on them (see [Notes & Caveats](#notes--caveats)): 9 are graded at least partly on metrics the agent reports about itself, and 6 on a model metric (AUC or KS) recomputed from the agent's predictions, where full marks need a perfect model. All 9 public marketing tasks are among the 15, so marketing has no tasks here.
-- **Outputs graded:** 190 tasks write CSV files, 40 PNG charts, 41 JSON, 9 text files and 3 SQLite databases (a task can write several kinds). There are 322 checks across the 231 tasks, 1 to 5 per task.
+- **This adapter:** 230 tasks in 14 domains. 16 are excluded because no honest answer can score 1.0 on them (see [Notes & Caveats](#notes--caveats)): 9 are graded at least partly on metrics the agent reports about itself, 6 on a model metric (AUC or KS) recomputed from the agent's predictions, where full marks need a perfect model, and 1 (loan_risk_1) asks for a different file and columns than its grader reads. All 9 public marketing tasks are among the 16, so marketing has no tasks here.
+- **Outputs graded:** 189 tasks write CSV files, 40 PNG charts, 41 JSON, 9 text files and 3 SQLite databases (a task can write several kinds). There are 320 checks across the 230 tasks, 1 to 5 per task.
 - **Sources:** tasks, gold files and grader from GitHub `AgenticDataBench/AgenticDataBench` at `078b4f4` (2026-12-11); input data from Hugging Face `shawnzzzh/AgenticDataBench` at `3b0ac3f`. Both are Apache-2.0.
 - **Prompt changes for agents:** none. The instruction is upstream's own prompt for its Claude Code and Codex runners, with the work folder at `/workspace`, as upstream uses.
 
@@ -25,6 +25,7 @@ AgenticDataBench ([paper](https://arxiv.org/abs/2607.01647), VLDB 2026; [code](h
 - **Oracle.** `solution/solve.sh` copies upstream's gold files into `/workspace` under the output names the task asks for: for each output, the gold file its check compares it with (the first one when a check accepts several variants of the answer), plus the plot data for chart tasks.
   - Harbor oracle (Harbor 0.27.0, Docker, 2 trials at a time, finished 2026-12-15 UTC): 231/231 tasks score 1.0 in one pass, 0 errors, 3 h 11 min. That run graded with the grader from before the infinity fix (below). `harbor jobs regrade`, which reruns only the verifier on the same oracle outputs, gives 231/231 at 1.0 with the current grader as well (0 rewards changed). The two datasets differ only in `tests/metrics/table.py` and `SOURCE.md`.
   - Offline check (2026-12-14 UTC, no Docker): each generated task's own `tests/evaluate.py`, run with the verifier's pinned packages on just the oracle files its `task.toml` artifacts name, scores 1.0 on all 231 tasks.
+  - Both runs, and the checks of the 231 tasks further down, included loan_risk_1, excluded on 2026-12-17 (see Excluded tasks); the other 230 tasks are unchanged.
 
 ## Generated Task Structure
 
@@ -64,7 +65,7 @@ src/agenticdatabench/
 ├── src/agenticdatabench/
 │   ├── adapter.py                # Task generation
 │   ├── main.py                   # CLI
-│   ├── excluded_tasks.json       # The 15 excluded tasks and why
+│   ├── excluded_tasks.json       # The 16 excluded tasks and why
 │   └── task-template/
 └── tests/
     ├── test_adapter.py           # Generation tests (no network)
@@ -107,10 +108,10 @@ Available flags:
 - `--limit`: only the first N tasks
 - `--overwrite`: overwrite existing tasks
 - `--source-dir`: a local checkout of the AgenticDataBench GitHub repo at the pinned commit, instead of fetching it. Generation stops if its `HEAD` is not `078b4f4` or its `testbed/tasks` or `testbed/gold` has local changes.
-- `--include-excluded`: also generate the 15 excluded tasks (for checking the exclusions). Outputs that are graded only against labels or self-reported numbers have no gold answer, so their oracle leaves those files out.
+- `--include-excluded`: also generate the 16 excluded tasks (for checking the exclusions). Outputs that are graded only against labels or self-reported numbers have no gold answer, so their oracle leaves those files out.
 - `--split parity`: only the 50-task parity subset (see Parity)
 
-Generation needs network access to GitHub (the repo at the pinned commit) and to the Hugging Face API (the file list of the pinned revision). The generated tasks take about 490 MB, mostly gold files. The images share about 4.6 GB of base layers (Python, system and data-science packages, the verifier venv) and add the task's domain data: under 0.6 GB for 10 of the 14 domains, 1.0 GB for entertainment, 1.3 GB for transportation, 3.1 GB for ecommerce, and up to 1.8 GB for a single loan_risk task. All 231 tasks together use 18.8 GB of input data.
+Generation needs network access to GitHub (the repo at the pinned commit) and to the Hugging Face API (the file list of the pinned revision). The generated tasks take about 490 MB, mostly gold files. The images share about 4.6 GB of base layers (Python, system and data-science packages, the verifier venv) and add the task's domain data: under 0.6 GB for 10 of the 14 domains, 1.0 GB for entertainment, 1.3 GB for transportation, 3.1 GB for ecommerce, and up to 1.8 GB for a single loan_risk task. All 230 tasks together use 17.3 GB of input data.
 
 ## Comparison with Original Benchmark (Parity)
 
@@ -118,10 +119,10 @@ TODO: parity has not been run yet. The plan below was approved on the adapter PR
 - **Scenario 1.** Upstream already runs Claude Code (`testbed/run.py --agent claude-code`).
 - **Original side:** upstream's own harness and grader from the [fork's `harbor-adapter-078b4f4` branch](https://github.com/Pranavv-dev/AgenticDataBench/tree/harbor-adapter-078b4f4): upstream at `078b4f4` with the `.npy` loading and infinity changes and the two harness fixes described below. Its runner starts Claude Code exactly as Harbor 0.27.0's `claude-code` agent does: in this adapter's task image (same base image digest, system and Python packages) with Claude Code 2.1.311 installed by Harbor's own install commands, as root, with the prompt piped on stdin, logs and `CLAUDE_CONFIG_DIR` under `/logs/agent`, and the same environment variables. Credentials come from the environment, as on Harbor. Upstream ran `claude -p` as a non-root user, installed everything unpinned and hard-codes DashScope's endpoint. `testbed/harbor_parity/test_identical_launch.py` on the fork checks the launch against Harbor's own `ClaudeCode` class. On one task run against a stand-in model API (no model calls), both sides sent identical requests: every header and body field, including the system prompt and tools, apart from per-run ids.
 - **Harbor side:** `claude-code@2.1.311` with `claude-haiku-4-5` on the parity subset.
-- **The same on both sides:** upstream's prompt with the plotting block for chart tasks (the fork's prompt equals `instruction.md` byte for byte for all 231 tasks), the Claude Code launch and requests above, the 3600 s agent timeout, and upstream's grader with the same pinned packages.
+- **The same on both sides:** upstream's prompt with the plotting block for chart tasks (the fork's prompt equals `instruction.md` byte for byte for all 230 tasks), the Claude Code launch and requests above, the 3600 s agent timeout, and upstream's grader with the same pinned packages.
 - **CPU and memory:** the fork's runner starts each container with the limits Harbor gives that task (2 CPUs; 4, 8 or 16 GB, from `harbor_parity/task_resources.json`, which equals the generated `task.toml` files; checked by `harbor_parity/test_resource_limits.py`). Upstream's runner sets none.
 - **Kept from upstream's harness on the original side:** the work dir is a host folder mounted into the container, so file timestamps and Python's unsorted directory listing order differ from Harbor's. Shell `ls` output is the same.
-- **Subset:** 50 of the 231 tasks (`--split parity`), spread over the domains in proportion to their size with at least one each, drawn with seed 0 before any run. It covers all 14 domains and every check type. By the tasks that have each kind of check: 39 of the 178 with a CSV check, 8 of 40 with a chart, 7 of 41 JSON, 4 of 15 model, 3 of 9 text and 1 of 3 SQLite. The 50 ids are in the fork's `harbor_parity/parity_tasks.txt`. The same procedure over the 229 tasks at `e81dda8` gave 44 of these 50; the move swapped loan_model_18, loan_risk_3, 6, 8 and real_estate_21, 25 for loan_model_14, loan_risk_7, 9, 31 and real_estate_19, 22.
+- **Subset:** 50 of the 230 tasks (`--split parity`), spread over the domains in proportion to their size with at least one each, drawn with seed 0 before any run, from the 231 tasks kept at the time. loan_risk_1, excluded afterwards, wasn't drawn, and the adapter keeps it in the draw's pool (`PARITY_DRAW_ALSO`) so the subset stays the same. It covers all 14 domains and every check type. By the tasks that have each kind of check: 39 of the 177 with a CSV check, 8 of 40 with a chart, 7 of 41 JSON, 4 of 15 model, 3 of 9 text and 1 of 3 SQLite. The 50 ids are in the fork's `harbor_parity/parity_tasks.txt`. The same procedure over the 229 tasks at `e81dda8` gave 44 of these 50; the move swapped loan_model_18, loan_risk_3, 6, 8 and real_estate_21, 25 for loan_model_14, loan_risk_7, 9, 31 and real_estate_19, 22.
 - **Order:** a 5-task pilot on both sides (done at `e81dda8`, to estimate cost; all 5 tasks are still in the subset), then one full run per side, then the other two per side. Nothing in the adapter, the fork or the grader changes once the full runs start.
 - **Runs and metric:** 3 runs per side. A run's score is the mean task score (0–1) over the 50 tasks; reported as mean ± sample SEM. Upstream's `evaluate.py` averages over the tasks that have a result, so each original-side run is checked to have all 50. The sides match if their ranges overlap.
 
@@ -147,15 +148,16 @@ python run.py --agent claude-code --model claude-haiku-4-5 --suffix parity-r1 --
 
 | Agent | Model | Metric | Runs | Dataset Size | Original (mean ± SEM) | Harbor (mean ± SEM) |
 |-------|-------|--------|------|--------------|-----------------------|---------------------|
-| claude-code@2.1.311 | claude-haiku-4-5 | Mean task score (0–1) | 3 | 50 of 231 (21.6%) | TODO | TODO |
+| claude-code@2.1.311 | claude-haiku-4-5 | Mean task score (0–1) | 3 | 50 of 230 (21.7%) | TODO | TODO |
 
 Links: [original benchmark](https://github.com/AgenticDataBench/AgenticDataBench), [fork used for the original side](https://github.com/Pranavv-dev/AgenticDataBench/tree/harbor-adapter-078b4f4), [adapter PR](https://github.com/harbor-index/adapters/pull/53). The dataset PR and the parity upload are TODO.
 
 ## Notes & Caveats
 
-**Excluded tasks (15).** Each task and its reason is in `excluded_tasks.json`. A task is left out only when no honest answer can score 1.0 on it, as Harbor's adapter guide asks.
+**Excluded tasks (16).** Each task and its reason is in `excluded_tasks.json`. A task is left out only when no honest answer can score 1.0 on it, as Harbor's adapter guide asks.
 - **Model metric from predictions, where 1.0 needs a perfect model** (loan_model_2, 3, 5, 8; marketing_13; loan_risk_15). `compare_predictions` recomputes the test AUC or KS from the agent's per-row scores and hidden labels, and maps it linearly from [0.5, 1.0] (AUC) or [0.1, 1.0] (KS), so full marks need an AUC or KS of 1.0. Upstream's own models report test AUCs of 0.59–0.63 on the loan_model tasks (0.17–0.27 on those checks), and its reference predictions for loan_risk_15 have a KS of 0.186 (score 0.096). For loan_model_2, 3, 5, 8 and marketing_13 the test labels are in the agent's own data files, so scores equal to the labels reach 1.0: short of a perfect model, only an answer that copies the labels can pass.
 - **Self-reported metrics** (loan_model_9; marketing_2, 3, 4, 5, 6, 9, 12, 14). `compare_json_normalized` maps numbers the agent writes into `output.json` onto [0, 1] by range, such as `"AUC": [0.5, 1.0]`, with no labels or predictions behind them. On loan_model_9 and marketing_6, 12, 14 every graded number is self-reported, so a fabricated `output.json` scores 1.0, while upstream's own answer scores 0.549 (loan_model_9) or 0 (the marketing gold files are empty). On marketing_2, 3, 4, 5, 9 the CVR values are now checked against the gold file (within 0.02), but the AUC values are not: the right CVRs with a made-up AUC of 1.0 score 1.0, with an AUC of 0.75 they score 0.75, and upstream's gold file, which has no AUC, scores 0.5.
+- **Instruction contradicts the grader** (loan_risk_1). The instruction asks for one file, `output.csv`, with exactly the columns scene_code, month, auc and ks, computed from a `score` column. The data has no `score` column; it has four score columns (cro_general, cro_general_reg, cro_general_mle, cro_sceneid). The grader reads `output_1.csv` and `output_2.csv`, keyed on a `monitor_col` column the instruction never mentions, with results for all four score columns. Graded with the task's own grader, an answer that follows the instruction scores 0 even with the gold's own numbers, and so does one that uses the grader's file names but the instructed columns. The oracle passed only because it writes the gold's files. Upstream's task has the same mismatch.
 
 Three tasks excluded at `e81dda8` are back, because `078b4f4` grades them against gold answers: real_estate_17 (`pearson`, which the grader now implements, on rows paired by state and year) and loan_model_13 and 14 (`compare_json` against the gold file; loan_model_14 accepts any of four gold variants). Their gold files score 1.0, and made-up answers that read no data score far lower: 0 on 200 random real_estate_17 answers built from the gold's own states and years, 0 for `{"best_test_auc": 1.0}` and 0.125 for plausible values from the wrong run on loan_model_13, and 0.06–0.19 for guessed answers on loan_model_14.
 
@@ -182,11 +184,11 @@ Three tasks excluded at `e81dda8` are back, because `078b4f4` grades them agains
 
 **Model ID.** The guide asks for a dated model ID. Parity will run through the 2077AI API, which served only the alias `claude-haiku-4-5` for the WorkspaceBench and GDP.pdf adapters (the dated `claude-haiku-4-5-20251001` returned `model_not_found`). If it still does, both sides use the alias through the same API on the same days.
 
-**Comparability.** The paper's numbers cover all 344 tasks, private ones included, so they can't be compared directly with scores on these 231 public tasks.
+**Comparability.** The paper's numbers cover all 344 tasks, private ones included, so they can't be compared directly with scores on these 230 public tasks.
 
 ## Installation / Prerequisites
 
-- Docker, installed and running, with room for the images: about 4.6 GB of shared base layers plus each domain's data (18.8 GB for all 231 tasks).
+- Docker, installed and running, with room for the images: about 4.6 GB of shared base layers plus each domain's data (17.3 GB for all 230 tasks).
 - Harbor 0.25.0 or later; tested with 0.27.0. The tasks grade in a separate container (`[verifier] environment_mode = "separate"` with the top-level `artifacts` list in `task.toml`), built from `environment/` because `tests/` has no Dockerfile. Harbor 0.22.0 and 0.23.0 build the separate verifier from `tests/` only, so every trial would fail there; 0.24.0 falls back to `environment/`, and 0.25.0 also drops symlinks that point outside an artifact when copying it into the verifier.
 - Python 3.12+ and `uv`. Install the adapter's dependencies with:
   ```bash
