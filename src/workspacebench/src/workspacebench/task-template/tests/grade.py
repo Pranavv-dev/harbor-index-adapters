@@ -129,7 +129,7 @@ RUN_ERROR = "judge reported an error with its verdicts:"
 RETRIED = (SHAPE_ERROR, RUN_ERROR)
 
 
-def count_passed(result: dict, total: int) -> tuple[int, str | None]:
+def count_passed(result: dict, total: int, max_retries: int | None = None) -> tuple[int, str | None]:
     """Passed rubrics in a judge result for a task with `total` rubrics, or an error.
 
     The result must hold exactly one verdict per rubric (indices 0..total-1)
@@ -145,8 +145,15 @@ def count_passed(result: dict, total: int) -> tuple[int, str | None]:
         return 0, f"{SHAPE_ERROR} {indices}, not one each for 0..{total - 1}"
     # Upstream fills every rubric with this evidence when no attempt produced a verdict.
     if all(str(r.get("evidence") or "").startswith("ClaudeCode judge failed") for r in rows):
-        judge_error = (result.get("judge") or {}).get("error")
-        if not judge_error:
+        judge = result.get("judge") or {}
+        judge_error = judge.get("error")
+        tries = judge.get("tries")
+        stopped_early = max_retries is not None and isinstance(tries, int) and tries < max_retries
+        # Upstream retries a reply it can't parse up to max_retries times, but stops at the
+        # first one that parses as a rubrics list, usable rows or not. Fewer tries than
+        # that (or no error at all) means the judge answered with a list nothing could be
+        # taken from.
+        if not judge_error or stopped_early:
             # The judge did answer with a rubrics list, but no row in it was usable
             # (an empty list, or no integer index): upstream stops at the first list
             # it parses, so this is a malformed reply and is judged again.
@@ -222,7 +229,7 @@ def main() -> int:
             os.remove(stale)
         # Upstream keeps the judge's working folder, Claude config and report under
         # CASE/raw, and reads a report left there by an earlier run. Each attempt
-        # starts without them; the earlier attempt's folder is kept for debugging.
+        # starts without them; the earlier attempt's folder is renamed, not read again.
         if (CASE / "raw").exists():
             (CASE / "raw").rename(CASE / f"raw.attempt{attempt - 1}")
         proc = subprocess.run(
@@ -243,7 +250,7 @@ def main() -> int:
             return 1
         result = json.loads(Path(found[0]).read_text())
         shutil.copy(found[0], VERIFIER / "rubrics_judge.json")
-        passed, error = count_passed(result, total)
+        passed, error = count_passed(result, total, int(retries))
         if error is None or not error.startswith(RETRIED):
             break
         print(f"judge attempt {attempt} of {attempts}: {error}", file=sys.stderr)

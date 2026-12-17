@@ -165,6 +165,17 @@ def test_a_reply_with_no_usable_verdict_is_judged_again(tmp_path, monkeypatch):
     assert (verifier / "reward.txt").read_text().strip() == str(2 / 3)
 
 
+def test_an_empty_list_with_a_runner_error_is_judged_again(tmp_path, monkeypatch):
+    # Upstream stopped at its first try because a rubrics list parsed, but the list was
+    # empty and the run reported an error: tries (1) < JUDGE_MAX_RETRIES (3), so not every
+    # attempt failed.
+    empty = {"rubrics": [{"index": i, "passed": False, "evidence": "ClaudeCode judge failed: x"} for i in range(3)],
+             "judge": {"error": "Claude Code process exited with code 1", "tries": 1}}
+    good = _result([(0, True), (1, False), (2, True)])
+    code, calls, verifier = _run_main(tmp_path, monkeypatch, [empty, good])
+    assert code == 0 and len(calls) == 2
+
+
 def test_each_judge_attempt_starts_without_the_last_ones_files(tmp_path, monkeypatch):
     # A report left in CASE/raw by attempt 1 must not be visible to attempt 2.
     g = _grade()
