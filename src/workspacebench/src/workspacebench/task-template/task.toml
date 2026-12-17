@@ -6,8 +6,28 @@ artifacts = ["/app/model_output", "/logs/wsb_collected"]
 
 [task]
 name = "workspacebench/{task_name}"
+# Workspace-Bench (OpenDataBox, arXiv 2605.03596) authors, in the paper's order.
 authors = [
-    { name = "Workspace-Bench authors (OpenDataBox)" },
+    { name = "Zirui Tang" },
+    { name = "Xuanhe Zhou" },
+    { name = "Yumou Liu" },
+    { name = "Linchun Li" },
+    { name = "Weizheng Wang" },
+    { name = "Hongzhang Huang" },
+    { name = "Jun Zhou" },
+    { name = "Jiachen Song" },
+    { name = "Shaoli Yu" },
+    { name = "Jinqi Wang" },
+    { name = "Zihang Zhou" },
+    { name = "Hongyi Zhou" },
+    { name = "Yuting Lv" },
+    { name = "Jinyang Li" },
+    { name = "Jiashuo Liu" },
+    { name = "Ruoyu Chen" },
+    { name = "Chunwei Liu" },
+    { name = "GuoLiang Li" },
+    { name = "Jihua Kang" },
+    { name = "Fan Wu" },
 ]
 keywords = ["workspacebench", "{language}", "{persona}", "workspace", "office-files", "llm-judge"]
 
