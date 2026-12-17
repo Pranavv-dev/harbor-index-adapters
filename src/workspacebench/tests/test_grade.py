@@ -8,6 +8,8 @@ import subprocess
 import sys
 import types
 
+import pytest
+
 from workspacebench import adapter as ad
 
 
@@ -44,8 +46,15 @@ def test_a_repeated_rubric_is_a_judge_failure():
     assert error
 
 
+def _all_failed():
+    # What upstream writes when no attempt produced a verdict: every rubric filled with this
+    # evidence, and the last attempt's error (here the usage-limit error seen in 161 saved results).
+    return {"rubrics": [{"index": i, "passed": False, "evidence": "ClaudeCode judge failed: limit"} for i in range(3)],
+            "judge": {"error": "Claude Code returned an error result: You've hit your limit", "tries": 3}}
+
+
 def test_every_attempt_failed_is_a_judge_failure():
-    result = {"rubrics": [{"index": i, "passed": False, "evidence": "ClaudeCode judge failed: timeout"} for i in range(3)]}
+    result = _all_failed()
     passed, error = _grade().count_passed(result, 3)
     assert error and "every attempt" in error
 
@@ -114,9 +123,40 @@ def test_a_judge_that_exits_nonzero_is_judged_again(tmp_path, monkeypatch):
     assert (verifier / "reward.txt").read_text().strip() == str(2 / 3)
 
 
+def _timed_out(verdicts, error="Timeout after 600.0s"):
+    # What upstream's evaluate_task writes when the Claude Code runner reports a timeout or
+    # an error but the session's last text already held a verdict list: the verdicts, plus
+    # the error. "Timeout after 600.0s" is the runner's message for a timeout.
+    result = _result(verdicts)
+    result["judge"] = {"error": error, "tries": 1}
+    return result
+
+
+@pytest.mark.parametrize("message", ["Timeout after 600.0s", "Claude Code process exited with code 1"])
+def test_verdicts_that_come_with_a_judge_error_are_not_scored(message):
+    passed, error = _grade().count_passed(_timed_out([(0, True), (1, True), (2, True)], message), 3)
+    assert passed == 0 and error and message in error
+
+
+def test_a_judge_timeout_then_a_clean_verdict_scores_the_clean_one(tmp_path, monkeypatch):
+    first = _timed_out([(0, True), (1, True), (2, True)])
+    second = _result([(0, True), (1, False), (2, True)])
+    code, calls, verifier = _run_main(tmp_path, monkeypatch, [first, second])
+    assert code == 0 and len(calls) == 2
+    assert (verifier / "reward.txt").read_text().strip() == str(2 / 3)
+    assert json.loads((verifier / "grading.json").read_text())["judge_error"] is None
+
+
+def test_judge_timeouts_every_time_leave_no_reward(tmp_path, monkeypatch):
+    timed_out = _timed_out([(0, True), (1, True), (2, True)])
+    code, calls, verifier = _run_main(tmp_path, monkeypatch, [timed_out, timed_out, timed_out])
+    assert code == 1 and len(calls) == 3
+    assert not (verifier / "reward.txt").exists()
+
+
 def test_a_judge_that_failed_every_attempt_is_not_rerun(tmp_path, monkeypatch):
-    failed = {"rubrics": [{"index": i, "passed": False, "evidence": "ClaudeCode judge failed: timeout"} for i in range(3)]}
-    code, calls, _ = _run_main(tmp_path, monkeypatch, [failed])
+    # Upstream already retried inside evaluate_task, so this is not judged again.
+    code, calls, _ = _run_main(tmp_path, monkeypatch, [_all_failed()])
     assert code == 1 and len(calls) == 1
 
 

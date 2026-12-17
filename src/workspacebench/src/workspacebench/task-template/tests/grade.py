@@ -21,7 +21,10 @@ Steps, each one upstream's own code (Workspace-Bench @ 3fbd0f1 in /opt/wsb):
    verdict list that skips or repeats a rubric and divides by its length; here a
    result without exactly one verdict per rubric is a judge failure (below).
    A judge process that exits non-zero is a failed attempt too, even if it left
-   a complete-looking result behind: that result is not scored.
+   a complete-looking result behind: that result is not scored. So is a result
+   whose judge reports an error (Claude Code failing after it wrote the
+   verdict, say) next to a full set of verdicts: upstream's evaluate_task
+   scores those verdicts and only records the error; here they are not scored.
    If every judge attempt fails, upstream would count all
    rubrics as failed (reward 0). Here that is a verifier error instead: no
    reward is written and the script exits non-zero, so the run records the
@@ -120,13 +123,18 @@ JUDGE_RUNNER = (
 
 SHAPE_ERROR = "judge gave verdicts for rubrics"
 EXIT_ERROR = "judge exited with code"
+RUN_ERROR = "judge reported an error with its verdicts:"
+# Errors in a judge result that get it judged again; any other error in a result
+# ends grading. (A non-zero exit is judged again before any result is read.)
+RETRIED = (SHAPE_ERROR, RUN_ERROR)
 
 
 def count_passed(result: dict, total: int) -> tuple[int, str | None]:
     """Passed rubrics in a judge result for a task with `total` rubrics, or an error.
 
-    The result must hold exactly one verdict per rubric (indices 0..total-1);
-    otherwise, or if every judge attempt failed, it is a judge failure.
+    The result must hold exactly one verdict per rubric (indices 0..total-1)
+    and no judge error; otherwise, or if every judge attempt failed, it is a
+    judge failure.
     """
     if total == 0:
         return 0, "task has no rubrics"
@@ -138,6 +146,12 @@ def count_passed(result: dict, total: int) -> tuple[int, str | None]:
     # Upstream fills every rubric with this evidence when no attempt produced a verdict.
     if all(str(r.get("evidence") or "").startswith("ClaudeCode judge failed") for r in rows):
         return 0, f"judge failed every attempt: {(result.get('judge') or {}).get('error')}"
+    # Upstream's Claude Code runner returns the session's last text even when it
+    # reports an error, and evaluate_task scores verdicts parsed from it, recording
+    # the runner's message as the judge error.
+    judge_error = (result.get("judge") or {}).get("error")
+    if judge_error:
+        return 0, f"{RUN_ERROR} {judge_error}"
     return sum(1 for r in rows if r.get("passed") is True), None
 
 
@@ -192,8 +206,9 @@ def main() -> int:
     VERIFIER.mkdir(parents=True, exist_ok=True)
     # A reply that doesn't give exactly one verdict per rubric is judged again
     # (as upstream's later fix, PR #38, does), and so is a judge process that
-    # exits non-zero, up to JUDGE_SHAPE_ATTEMPTS times in all; if every attempt
-    # fails this way, the trial is a verifier error.
+    # exits non-zero or a result that carries a judge error, up to
+    # JUDGE_SHAPE_ATTEMPTS times in all; if every attempt fails this way, the
+    # trial is a verifier error.
     attempts = max(1, int(os.environ.get("JUDGE_SHAPE_ATTEMPTS", "3")))
     error = None
     for attempt in range(1, attempts + 1):
@@ -218,7 +233,7 @@ def main() -> int:
         result = json.loads(Path(found[0]).read_text())
         shutil.copy(found[0], VERIFIER / "rubrics_judge.json")
         passed, error = count_passed(result, total)
-        if error is None or not error.startswith(SHAPE_ERROR):
+        if error is None or not error.startswith(RETRIED):
             break
         print(f"judge attempt {attempt} of {attempts}: {error}", file=sys.stderr)
     if error:

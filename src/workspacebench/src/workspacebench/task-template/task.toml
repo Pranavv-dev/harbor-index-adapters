@@ -18,7 +18,8 @@ category = "workspace-tasks"
 [verifier]
 # Upstream's judge: one Claude Code session per task, 600 s per attempt, up to
 # JUDGE_MAX_RETRIES attempts (default 3). grade.py runs the judge up to
-# JUDGE_SHAPE_ATTEMPTS times (default 3) on a malformed reply or a non-zero exit,
+# JUDGE_SHAPE_ATTEMPTS times (default 3) on a malformed reply, a non-zero exit or
+# a judge error reported next to the verdicts,
 # so the worst case is 3 x 3 x 600 s = 5400 s, plus time for setup.
 timeout_sec = 5700.0
 # The judge runs in a fresh container from the same image, which receives only
