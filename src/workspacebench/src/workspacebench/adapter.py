@@ -169,6 +169,10 @@ WORK_DIR = "/app"
 OUTPUT_DIR = "model_output"
 
 
+# Never copied into a task: Python caches and macOS folder metadata.
+IGNORED = shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store")
+
+
 @dataclass
 class WorkspaceTask:
     task_id: int
@@ -261,7 +265,7 @@ class WorkspaceBenchAdapter:
         if not out:
             logger.warning("No tasks selected (split=%s, languages=%s, task_ids=%s)", self.split, self.languages, self.task_ids)
         if self.limit is not None:
-            out = out[: self.limit]
+            out = out[: max(0, self.limit)]
         return out
 
     @staticmethod
@@ -284,14 +288,21 @@ class WorkspaceBenchAdapter:
         d = self.oracle_dir / task.name
         return d if d.is_dir() and any(d.iterdir()) else None
 
-    def generate_task(self, task: WorkspaceTask) -> None:
-        task_dir = self.output_dir / task.name
+    def generate_task(self, task: WorkspaceTask) -> bool:
+        """Write one task; False if it was skipped because it already exists.
+
+        The task is built in a hidden folder next to its final place and moved there
+        only when complete, so a crash (a full disk, a broken oracle file) never
+        leaves a half-written task that a later run would skip as existing.
+        """
+        final_dir = self.output_dir / task.name
+        if final_dir.exists() and not self.overwrite:
+            logger.warning("Skipping %s (exists; use --overwrite)", task.name)
+            return False
+        task_dir = self.output_dir / f".{task.name}.partial"
         if task_dir.exists():
-            if not self.overwrite:
-                logger.info("Skipping %s (exists; use --overwrite)", task.name)
-                return
             shutil.rmtree(task_dir)
-        shutil.copytree(TEMPLATE_DIR, task_dir, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        shutil.copytree(TEMPLATE_DIR, task_dir, ignore=IGNORED)
 
         prompt = wrap_prompt(
             prompt=str(task.meta["task"]),
@@ -333,14 +344,21 @@ class WorkspaceBenchAdapter:
             logger.warning("No oracle output for %s; solve.sh will fail", task.name)
             out.mkdir(parents=True)
         else:
-            shutil.copytree(oracle, out, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            shutil.copytree(oracle, out, ignore=IGNORED)
 
         for script in ("solution/solve.sh", "tests/test.sh"):
             (task_dir / script).chmod(0o755)
+        if final_dir.exists():
+            shutil.rmtree(final_dir)
+        task_dir.rename(final_dir)
+        return True
 
     def run(self) -> None:
+        if self.oracle_dir is not None and not self.oracle_dir.is_dir():
+            raise FileNotFoundError(f"--oracle-dir {self.oracle_dir} is not a directory")
         selected = self._selected(self.load_tasks())
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        for task in selected:
-            self.generate_task(task)
-        logger.info("Wrote %d tasks to %s", len(selected), self.output_dir)
+        written = sum(self.generate_task(task) for task in selected)
+        skipped = len(selected) - written
+        logger.info("Wrote %d tasks to %s%s", written, self.output_dir,
+                    f" ({skipped} skipped: already there)" if skipped else "")

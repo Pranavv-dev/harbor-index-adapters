@@ -19,9 +19,11 @@ def _fake_repo(root: Path, language: str, ids=range(1, 389)) -> Path:
         d = tasks / str(i)
         (d / "data").mkdir(parents=True)
         (d / "data" / f"abc_in{i}.txt").write_text("input")
+        # Like upstream's metadata.json: no "id" key (the adapter adds it), and the
+        # difficulty varies with the task.
         meta = {
-            "id": str(i), "language": language, "persona": personas[i % len(personas)],
-            "task": f"Task {i}: write `out{i}.md`.", "task_diff": "medium",
+            "language": language, "persona": personas[i % len(personas)],
+            "task": f"Task {i}: write `out{i}.md`.", "task_diff": ("easy", "medium", "hard")[i % 3],
             "output_files": [f"out{i}.md"], "rubrics": ["r1", "r2"], "rubric_types": ["Basic Evaluation"] * 2,
             "data_manifest": [{"filename": f"in{i}.txt", "stored_relpath": f"data/abc_in{i}.txt"}],
         }
@@ -73,7 +75,8 @@ def test_task_contents(repo, tmp_path):
     assert instruction == wrap_prompt(prompt="Task 33: write `out33.md`.", work_dir="/app",
                                       task_target_output_dir="model_output", language="en")
     assert (t / "tests" / "instruction.md").read_text() == instruction
-    assert f"--persona {persona}" in (t / "environment" / "Dockerfile").read_text()
+    assert f"--language en --persona {persona}" in (t / "environment" / "Dockerfile").read_text()
+    assert toml["metadata"]["difficulty"] == "easy"  # 33 % 3 == 0 in the fake repo
     assert (t / "tests" / "task" / "data" / "abc_in33.txt").exists()
     assert json.loads((t / "tests" / "task" / "metadata.json").read_text())["id"] == "33"
     assert (t / "solution" / "output" / "out33.md").read_text() == "answer"
@@ -259,7 +262,9 @@ def test_leaked_file_paths_are_relative_to_the_persona_folder():
 
 def test_excluded_tasks_have_reasons():
     assert len(ad.EXCLUDED_TASKS) == 68
-    assert all(n[:3] in ("en-", "cn-") and len(r) > 30 for n, r in ad.EXCLUDED_TASKS.items())
+    raw = json.loads((Path(ad.__file__).parent / "excluded_tasks.json").read_text(encoding="utf-8"))
+    assert all(n[:3] in ("en-", "cn-") for n in raw)
+    assert all(len(str(e["reason"]).strip()) > 30 for e in raw.values())
 
 
 def test_input_exclusions_match_the_mismatch_list():
@@ -291,3 +296,39 @@ def test_difficulty_maps_chinese_levels_to_harbor_labels():
     assert ad._difficulty(None) == "medium"
     with pytest.raises(ValueError):
         ad._difficulty("extreme")
+
+
+def test_a_chinese_task_builds_the_chinese_workspace(repo, tmp_path):
+    out = tmp_path / "out"
+    ad.WorkspaceBenchAdapter(out, tasks_root=repo, task_ids=["cn-034"]).run()
+    t = out / "cn-034"
+    assert "--language cn " in (t / "environment" / "Dockerfile").read_text()
+    assert tomllib.loads((t / "task.toml").read_text())["metadata"]["difficulty"] == "medium"
+
+
+def test_a_missing_oracle_dir_fails_before_writing(repo, tmp_path):
+    out = tmp_path / "out"
+    with pytest.raises(FileNotFoundError):
+        ad.WorkspaceBenchAdapter(out, tasks_root=repo, task_ids=["en-033"], oracle_dir=tmp_path / "typo").run()
+    assert not out.exists()
+
+
+def test_a_negative_limit_writes_nothing(repo, tmp_path):
+    out = tmp_path / "out"
+    ad.WorkspaceBenchAdapter(out, tasks_root=repo, task_ids=["en-003", "en-033"], limit=-1).run()
+    assert not any(out.iterdir())
+
+
+def test_a_failed_task_leaves_nothing_a_rerun_would_skip(repo, tmp_path):
+    out, oracle = tmp_path / "out", tmp_path / "oracle"
+    (oracle / "en-033").mkdir(parents=True)
+    (oracle / "en-033" / "broken.md").symlink_to(tmp_path / "missing")
+    with pytest.raises(Exception):
+        ad.WorkspaceBenchAdapter(out, tasks_root=repo, task_ids=["en-033"], oracle_dir=oracle).run()
+    assert not (out / "en-033").exists()
+    (oracle / "en-033" / "broken.md").unlink()
+    (oracle / "en-033" / "out33.md").write_text("answer")
+    (oracle / "en-033" / ".DS_Store").write_text("finder")
+    ad.WorkspaceBenchAdapter(out, tasks_root=repo, task_ids=["en-033"], oracle_dir=oracle).run()
+    assert sorted(p.name for p in (out / "en-033" / "solution" / "output").iterdir()) == ["out33.md"]
+    assert not list(out.glob(".*.partial"))
