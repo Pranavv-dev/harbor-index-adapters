@@ -145,7 +145,13 @@ def count_passed(result: dict, total: int) -> tuple[int, str | None]:
         return 0, f"{SHAPE_ERROR} {indices}, not one each for 0..{total - 1}"
     # Upstream fills every rubric with this evidence when no attempt produced a verdict.
     if all(str(r.get("evidence") or "").startswith("ClaudeCode judge failed") for r in rows):
-        return 0, f"judge failed every attempt: {(result.get('judge') or {}).get('error')}"
+        judge_error = (result.get("judge") or {}).get("error")
+        if not judge_error:
+            # The judge did answer with a rubrics list, but no row in it was usable
+            # (an empty list, or no integer index): upstream stops at the first list
+            # it parses, so this is a malformed reply and is judged again.
+            return 0, f"{SHAPE_ERROR} none usable, not one each for 0..{total - 1}"
+        return 0, f"judge failed every attempt: {judge_error}"
     # Upstream's Claude Code runner returns the session's last text even when it
     # reports an error, and evaluate_task scores verdicts parsed from it, recording
     # the runner's message as the judge error.
@@ -214,6 +220,11 @@ def main() -> int:
     for attempt in range(1, attempts + 1):
         for stale in glob.glob(str(CASE / "rubrics_judge--*.json")):
             os.remove(stale)
+        # Upstream keeps the judge's working folder, Claude config and report under
+        # CASE/raw, and reads a report left there by an earlier run. Each attempt
+        # starts without them; the earlier attempt's folder is kept for debugging.
+        if (CASE / "raw").exists():
+            (CASE / "raw").rename(CASE / f"raw.attempt{attempt - 1}")
         proc = subprocess.run(
             [sys.executable, "-u", "-c", JUDGE_RUNNER, str(EVAL / "src"), str(CASE), str(CASE / "judge.yaml"), retries],
             env=env, capture_output=True, text=True,

@@ -154,6 +154,45 @@ def test_judge_timeouts_every_time_leave_no_reward(tmp_path, monkeypatch):
     assert not (verifier / "reward.txt").exists()
 
 
+def test_a_reply_with_no_usable_verdict_is_judged_again(tmp_path, monkeypatch):
+    # Upstream parses {"rubrics": []} as an answer, keeps no row, fills every rubric with
+    # "ClaudeCode judge failed: " and records no error: a malformed reply, not a failed run.
+    empty = {"rubrics": [{"index": i, "passed": False, "evidence": "ClaudeCode judge failed: "} for i in range(3)],
+             "judge": {"error": None, "tries": 1}}
+    good = _result([(0, True), (1, False), (2, True)])
+    code, calls, verifier = _run_main(tmp_path, monkeypatch, [empty, good])
+    assert code == 0 and len(calls) == 2
+    assert (verifier / "reward.txt").read_text().strip() == str(2 / 3)
+
+
+def test_each_judge_attempt_starts_without_the_last_ones_files(tmp_path, monkeypatch):
+    # A report left in CASE/raw by attempt 1 must not be visible to attempt 2.
+    g = _grade()
+    seen = []
+    first = _result([(0, True), (1, True), (2, True)])
+    second = _result([(0, True), (1, False), (2, True)])
+    replies = [first, second]
+
+    task, collected = tmp_path / "task", tmp_path / "collected"
+    task.mkdir(); collected.mkdir()
+    (task / "metadata.json").write_text('{"id": 1, "rubrics": ["a", "b", "c"]}')
+    (collected / "collect.json").write_text('{"outputs": [], "retrievalMethod": "test"}')
+    for name, value in (("TASK", task), ("COLLECTED", collected), ("VERIFIER", tmp_path / "verifier"), ("CASE", tmp_path / "case")):
+        monkeypatch.setattr(g, name, value)
+
+    def fake_judge(cmd, **kwargs):
+        seen.append((g.CASE / "raw" / "report.json").exists())
+        (g.CASE / "raw").mkdir(exist_ok=True)
+        (g.CASE / "raw" / "report.json").write_text("{}")
+        (g.CASE / "rubrics_judge--test.json").write_text(json.dumps(replies[len(seen) - 1]))
+        return subprocess.CompletedProcess(cmd, 1 if len(seen) == 1 else 0, "", "")
+
+    monkeypatch.setattr(g.subprocess, "run", fake_judge)
+    assert g.main() == 0
+    assert seen == [False, False]
+    assert (tmp_path / "case" / "raw.attempt1" / "report.json").exists()
+
+
 def test_a_judge_that_failed_every_attempt_is_not_rerun(tmp_path, monkeypatch):
     # Upstream already retried inside evaluate_task, so this is not judged again.
     code, calls, _ = _run_main(tmp_path, monkeypatch, [_all_failed()])
