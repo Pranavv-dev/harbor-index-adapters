@@ -326,6 +326,7 @@ def test_a_failed_task_leaves_nothing_a_rerun_would_skip(repo, tmp_path):
     with pytest.raises(Exception):
         ad.WorkspaceBenchAdapter(out, tasks_root=repo, task_ids=["en-033"], oracle_dir=oracle).run()
     assert not (out / "en-033").exists()
+    assert not list(out.iterdir())  # no hidden .partial folder Harbor could load as a task
     (oracle / "en-033" / "broken.md").unlink()
     (oracle / "en-033" / "out33.md").write_text("answer")
     (oracle / "en-033" / ".DS_Store").write_text("finder")

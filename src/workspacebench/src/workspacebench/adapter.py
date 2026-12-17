@@ -302,6 +302,18 @@ class WorkspaceBenchAdapter:
         task_dir = self.output_dir / f".{task.name}.partial"
         if task_dir.exists():
             shutil.rmtree(task_dir)
+        try:
+            self._build(task, task_dir)
+        except BaseException:
+            # Leave nothing behind: Harbor would load a hidden folder holding a task.toml as a task.
+            shutil.rmtree(task_dir, ignore_errors=True)
+            raise
+        if final_dir.exists():
+            shutil.rmtree(final_dir)
+        task_dir.rename(final_dir)
+        return True
+
+    def _build(self, task: WorkspaceTask, task_dir: Path) -> None:
         shutil.copytree(TEMPLATE_DIR, task_dir, ignore=IGNORED)
 
         prompt = wrap_prompt(
@@ -348,10 +360,6 @@ class WorkspaceBenchAdapter:
 
         for script in ("solution/solve.sh", "tests/test.sh"):
             (task_dir / script).chmod(0o755)
-        if final_dir.exists():
-            shutil.rmtree(final_dir)
-        task_dir.rename(final_dir)
-        return True
 
     def run(self) -> None:
         if self.oracle_dir is not None and not self.oracle_dir.is_dir():
