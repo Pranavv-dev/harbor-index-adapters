@@ -336,10 +336,16 @@ class ImageTest:
         results = results if isinstance(results, list) else [results]
         golds = golds if isinstance(golds, list) else [golds]
         score = 0.0
-        for gold in golds:
+        for i, gold in enumerate(golds):
             assert os.path.exists(gold), f'gold path {gold} do not exist'
             image_name = os.path.basename(gold)
-            result = next((file for file in results if image_name in file), '')
+            # A caller that passes one result per gold pairs them by position: the
+            # task names its own output file (output.png), which needn't contain
+            # the gold file's name (result.png).
+            if len(results) == len(golds):
+                result = results[i]
+            else:
+                result = next((file for file in results if image_name in file), '')
             if not result or not os.path.exists(result):
                 # logging.error(f"could not find {image_name} in agent's results")
                 return (0.0, {'img': False})
@@ -578,6 +584,14 @@ def compare_image(output_file_name: str, gold_file_name: str, calculate_columns:
     gold_npy = os.path.splitext(gold_image)[0] + ".npy"
 
     output = {}
+
+    # The chart the task asks for must exist. Its plot data (.json, .npy) alone
+    # doesn't earn credit: without this check a chart whose image was never saved
+    # still scored on the data files plot_process writes.
+    if not os.path.exists(result_image):
+        return {'img': False, 'score': 0.0,
+                'errors': [f"requested chart {os.path.basename(result_image)} not found"],
+                'meaning': "requested chart missing"}
 
     issize = 'figsize' in keys_compare
     meaning_parts.append("compare image pixel data")
