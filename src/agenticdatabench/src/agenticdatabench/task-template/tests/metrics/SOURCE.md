@@ -12,7 +12,7 @@ Upstream's grader, copied from AgenticDataBench
   inf <= inf when either side is infinite, so an output cell of `inf` or `-inf` matched
   every gold number. Comparisons between finite numbers are unchanged, and no gold file
   at `078b4f4` holds an infinite number.
-- `image.py`: the file from `078b4f4` with two changes on the adapter's fork branch
+- `image.py`: the file from `078b4f4` with three changes on the adapter's fork branch
   `harbor-adapter-078b4f4`. Commit `5f8c229`: the agent's result `.npy` is loaded
   with `load_untrusted_npy`, which unpickles only numpy arrays, dtypes and scalars.
   Upstream's `np.load(..., allow_pickle=True)` would run code from a crafted file in the
@@ -23,6 +23,8 @@ Upstream's grader, copied from AgenticDataBench
   name (`result.png`) in the output's path, which the task's own file (`output.png`)
   doesn't contain; and `compare_image` scores 0 when the requested chart file is
   missing, instead of grading the plot data that `plot_process` writes beside it.
+  Commit `01682e5`: a chart file that can't be read scores 0 instead of raising, which
+  ended the grading of the task's other checks.
 
 `../da_utils.py` is `testbed/da_agent/envs/utils.py` at `078b4f4`, unchanged (for
 `timeout`). `../../environment/image.py` is `testbed/da_agent/configs/scripts/image.py`

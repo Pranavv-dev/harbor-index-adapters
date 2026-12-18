@@ -113,3 +113,15 @@ def test_a_redrawn_chart_with_its_plot_data_passes(grader, helper, gold, tmp_pat
 
     assert result["img"] is False  # the pixels differ, so the data check decides
     assert result["score"] == 1.0
+
+
+def test_an_unreadable_chart_scores_zero_without_ending_grading(grader, helper, gold, tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    _chart(helper, work / "output.png", save_png=False)
+    (work / "output.png").write_bytes(b"")  # an empty file under the chart's name
+
+    result = grader.compare_image(str(work / "output.png"), str(gold), calculate_columns=KEYS)
+
+    assert result["score"] == 0.0
+    assert "unreadable" in result["errors"][0]

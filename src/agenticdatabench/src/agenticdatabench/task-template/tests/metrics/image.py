@@ -592,6 +592,15 @@ def compare_image(output_file_name: str, gold_file_name: str, calculate_columns:
         return {'img': False, 'score': 0.0,
                 'errors': [f"requested chart {os.path.basename(result_image)} not found"],
                 'meaning': "requested chart missing"}
+    # An unreadable chart scores this check 0 rather than raising, which would end
+    # the grading of the task's other checks.
+    try:
+        with Image.open(result_image) as img:
+            img.load()
+    except (OSError, ValueError, Image.DecompressionBombError) as e:
+        return {'img': False, 'score': 0.0,
+                'errors': [f"requested chart {os.path.basename(result_image)} unreadable: {e}"],
+                'meaning': "requested chart unreadable"}
 
     issize = 'figsize' in keys_compare
     meaning_parts.append("compare image pixel data")
